@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
+import QRCode from 'qrcode';
 import { prisma } from '@/lib/db/prisma';
 import BillView, { BillData } from '@/components/distributor/bill-view';
+import { calculateGstForBill } from '@/lib/services/gst';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +16,7 @@ export default async function BillDetailPage({ params }: Props) {
   const { id } = params;
 
   // Find bill by bill id, bill number, or order id
-  const billRecord = await prisma.bill.findFirst({
+  let billRecord = await prisma.bill.findFirst({
     where: {
       OR: [{ id }, { bill_number: id }, { order_id: id }],
     },
@@ -52,11 +54,96 @@ export default async function BillDetailPage({ params }: Props) {
     orderBy: { version: 'desc' },
   });
 
+  // If no existing bill row exists for this order, create or map from the order record
   if (!billRecord) {
-    notFound();
+    const orderRecord = await prisma.order.findFirst({
+      where: {
+        OR: [{ id }, { order_number: id }],
+      },
+      include: {
+        tenant: true,
+        shop: {
+          include: {
+            area: true,
+          },
+        },
+        lines: {
+          include: {
+            tenant_product: {
+              include: {
+                master_product: {
+                  include: {
+                    category: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!orderRecord) {
+      notFound();
+    }
+
+    const calculatedTotalPaise = orderRecord.lines.reduce(
+      (sum, l) => sum + l.price_paise_snapshot * l.display_quantity,
+      0
+    );
+    const billNumber = `BILL-${orderRecord.order_number.replace('ORD-', '')}`;
+    const upiRef = `tr_${orderRecord.id.slice(-8)}_${Date.now()}`;
+    const upiUri = `upi://pay?pa=${encodeURIComponent(
+      orderRecord.tenant.upi_id || 'demo@invalid'
+    )}&pn=${encodeURIComponent(orderRecord.tenant.name)}&am=${(
+      calculatedTotalPaise / 100
+    ).toFixed(2)}&cu=INR&tn=${encodeURIComponent(
+      `Bill ${billNumber}`
+    )}&tr=${encodeURIComponent(upiRef)}`;
+
+    // Create the bill in database so future lookups are indexed
+    billRecord = await prisma.bill.create({
+      data: {
+        tenant_id: orderRecord.tenant_id,
+        shop_id: orderRecord.shop_id,
+        order_id: orderRecord.id,
+        bill_number: billNumber,
+        version: 1,
+        total_paise: calculatedTotalPaise,
+        upi_reference: upiRef,
+        upi_string: upiUri,
+      },
+      include: {
+        tenant: true,
+        shop: {
+          include: {
+            area: true,
+          },
+        },
+        order: {
+          include: {
+            lines: {
+              include: {
+                tenant_product: {
+                  include: {
+                    master_product: {
+                      include: {
+                        category: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        allocations: true,
+        events: true,
+      },
+    });
   }
 
-  const paidAmountPaise = billRecord.allocations.reduce((sum, a) => sum + a.amount_paise, 0);
+  const paidAmountPaise = billRecord.allocations?.reduce((sum, a) => sum + a.amount_paise, 0) || 0;
 
   let status: 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' = 'UNPAID';
   if (paidAmountPaise >= billRecord.total_paise) {
@@ -110,5 +197,30 @@ export default async function BillDetailPage({ params }: Props) {
     })),
   };
 
-  return <BillView bill={formatted} />;
+  // Pre-generate UPI QR code on the server for instant client paint
+  const defaultGstMode = formatted.tenant.enableGst ? 'GST_INVOICE' : 'STANDARD_BILL';
+  const gstCalc = calculateGstForBill(formatted.lines);
+  const activeTotalPaise = defaultGstMode === 'GST_INVOICE' ? gstCalc.grandTotalPaise : formatted.totalPaise;
+
+  const upiUri = `upi://pay?pa=${encodeURIComponent(formatted.tenant.upiId)}&pn=${encodeURIComponent(
+    formatted.tenant.name
+  )}&am=${(activeTotalPaise / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(
+    `Bill ${formatted.billNumber}`
+  )}&tr=${encodeURIComponent(formatted.upiReference || formatted.billNumber)}`;
+
+  let initialQrDataUrl = '';
+  try {
+    initialQrDataUrl = await QRCode.toDataURL(upiUri, {
+      width: 180,
+      margin: 1.5,
+      color: {
+        dark: '#17307A',
+        light: '#FFFFFF',
+      },
+    });
+  } catch (err) {
+    console.error('Server-side QR generation error:', err);
+  }
+
+  return <BillView bill={formatted} initialQrDataUrl={initialQrDataUrl} />;
 }

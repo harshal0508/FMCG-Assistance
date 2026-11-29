@@ -69,14 +69,15 @@ export interface BillData {
 
 interface Props {
   bill: BillData;
+  initialQrDataUrl?: string;
 }
 
-export default function BillView({ bill }: Props) {
+export default function BillView({ bill, initialQrDataUrl }: Props) {
   const { language } = useLanguage();
   const [gstMode, setGstMode] = useState<'GST_INVOICE' | 'STANDARD_BILL'>(
     bill.tenant.enableGst ? 'GST_INVOICE' : 'STANDARD_BILL'
   );
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [qrDataUrl, setQrDataUrl] = useState<string>(initialQrDataUrl || '');
   const [sentAt, setSentAt] = useState<string | null>(bill.sentToRetailerAt || null);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [sendSuccessToast, setSendSuccessToast] = useState<boolean>(false);
@@ -194,65 +195,71 @@ export default function BillView({ bill }: Props) {
 
   return (
     <div className="max-w-4xl mx-auto space-y-3 sm:space-y-5">
-      {/* Top Actions Bar (Hidden during Print) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 print:hidden">
-        <Link
-          href="/d/orders"
-          className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-slate-600 hover:text-[#17307A] transition-colors"
-        >
-          <ArrowLeft className="w-3.5 h-3.5 text-[#17307A]" />
-          <span>{language === 'hi' ? 'ऑर्डर सूची' : 'Back to Orders'}</span>
-        </Link>
-
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {/* Send Bill to Retailer */}
-          <button
-            type="button"
-            onClick={handleSendToRetailer}
-            disabled={isSending}
-            className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-semibold text-[11px] sm:text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-60"
+      {/* Top Controls Toolbar (Hidden during Print) */}
+      <div className="space-y-2.5 print:hidden">
+        {/* Navigation & Action Header */}
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            href="/d/orders"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] sm:text-xs font-semibold text-slate-700 transition-colors shadow-2xs shrink-0"
           >
-            <Send className="w-3 h-3 text-white" />
-            <span>
-              {language === 'hi'
-                ? sentAt
-                  ? 'पुनः दुकानदार को भेजें'
-                  : 'दुकानदार को बिल भेजें'
-                : sentAt
-                ? 'Re-send to Retailer'
-                : 'Send Bill to Retailer'}
-            </span>
-          </button>
+            <ArrowLeft className="w-3.5 h-3.5 text-[#17307A]" />
+            <span>{language === 'hi' ? 'ऑर्डर सूची' : 'Orders'}</span>
+          </Link>
 
-          <button
-            type="button"
-            onClick={handleShare}
-            className="px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 font-medium text-[11px] sm:text-xs hover:bg-slate-50 transition-colors shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Share2 className="w-3 h-3 text-slate-500" />
-            <span>{language === 'hi' ? 'शेयर करें' : 'Share Bill'}</span>
-          </button>
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Send Bill to Retailer */}
+            <button
+              type="button"
+              onClick={handleSendToRetailer}
+              disabled={isSending}
+              className="px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-semibold text-[11px] sm:text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 shrink-0"
+            >
+              <Send className="w-3 h-3 text-white" />
+              <span>
+                {language === 'hi'
+                  ? sentAt
+                    ? 'पुनः भेजें'
+                    : 'दुकानदार को भेजें'
+                  : sentAt
+                  ? 'Re-send Bill'
+                  : 'Send Bill'}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#17307A] hover:bg-[#11235A] active:scale-95 text-white font-semibold text-[11px] sm:text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-          >
-            <Printer className="w-3 h-3 text-white" />
-            <span>{language === 'hi' ? 'प्रिंट करें' : 'Print Bill'}</span>
-          </button>
+            {/* Share Bill */}
+            <button
+              type="button"
+              onClick={handleShare}
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium text-[11px] sm:text-xs hover:bg-slate-50 transition-colors shadow-2xs flex items-center justify-center gap-1 cursor-pointer shrink-0"
+              title={language === 'hi' ? 'शेयर करें' : 'Share Bill'}
+            >
+              <Share2 className="w-3.5 h-3.5 text-slate-600" />
+              <span className="hidden sm:inline">{language === 'hi' ? 'शेयर' : 'Share'}</span>
+            </button>
+
+            {/* Print Bill */}
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-[#17307A] hover:bg-[#11235A] active:scale-95 text-white font-semibold text-[11px] sm:text-xs shadow-xs flex items-center justify-center gap-1 transition-all cursor-pointer shrink-0"
+              title={language === 'hi' ? 'प्रिंट करें' : 'Print Bill'}
+            >
+              <Printer className="w-3.5 h-3.5 text-white" />
+              <span className="hidden sm:inline">{language === 'hi' ? 'प्रिंट' : 'Print'}</span>
+            </button>
+          </div>
         </div>
-      </div>
 
-      {/* Bill Send Status & Interactive Mode Switcher (Hidden during Print) */}
-      <div className="bg-white rounded-xl border border-slate-200/90 p-2.5 sm:p-3.5 shadow-2xs space-y-2 print:hidden">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:gap-3">
-          <div className="space-y-0.5">
-            <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              {language === 'hi' ? 'बिल प्रारूप एवं विकल्प' : 'Billing Mode & Options'}
-            </span>
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs sm:text-sm font-bold text-slate-900">
+        {/* Unified Mode Switcher & Status Card */}
+        <div className="bg-white rounded-xl border border-slate-200/90 p-2.5 sm:p-3.5 shadow-2xs space-y-2.5">
+          {/* Status Row */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400 block leading-tight">
+                {language === 'hi' ? 'बिल प्रारूप' : 'Billing Mode'}
+              </span>
+              <div className="text-xs sm:text-sm font-bold text-slate-900 truncate">
                 {gstMode === 'GST_INVOICE'
                   ? language === 'hi'
                     ? 'एचएसएन जीएसटी कर चालान'
@@ -260,12 +267,14 @@ export default function BillView({ bill }: Props) {
                   : language === 'hi'
                   ? 'सामान्य थोक चालान'
                   : 'Standard Delivery Challan'}
-              </h3>
+              </div>
+            </div>
 
-              {/* Retailer Dispatch Status Badge */}
+            {/* Retailer Dispatch Status Badge */}
+            <div className="shrink-0">
               {sentAt ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] sm:text-[10px] font-bold">
-                  <BadgeCheck className="w-3 h-3 text-emerald-600" />
+                <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold whitespace-nowrap">
+                  <BadgeCheck className="w-3 h-3 text-emerald-600 shrink-0" />
                   <span>
                     {language === 'hi'
                       ? 'दुकानदार को भेजा गया'
@@ -276,74 +285,74 @@ export default function BillView({ bill }: Props) {
                   </span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[9px] sm:text-[10px] font-semibold">
-                  <Clock className="w-3 h-3 text-amber-600" />
+                <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold whitespace-nowrap">
+                  <Clock className="w-3 h-3 text-amber-600 shrink-0" />
                   <span>
                     {language === 'hi'
-                      ? 'ड्राफ्ट (दुकानदार को अभी नहीं भेजा गया)'
-                      : 'Draft (Not sent to retailer yet)'}
+                      ? 'ड्राफ्ट (भेजा नहीं गया)'
+                      : 'Draft (Not sent yet)'}
                   </span>
                 </span>
               )}
             </div>
           </div>
 
-          {/* Interactive Toggle: Apply HSN GST vs Standard Bill */}
-          <div className="grid grid-cols-2 gap-1.5 w-full sm:w-auto">
+          {/* Segmented Switcher Control */}
+          <div className="grid grid-cols-2 p-1 bg-slate-100/90 rounded-lg border border-slate-200/60 gap-1">
             <button
               type="button"
               onClick={() => setGstMode('GST_INVOICE')}
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border ${
+              className={`py-1.5 px-2 rounded-md text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 gstMode === 'GST_INVOICE'
-                  ? 'bg-[#17307A] text-white border-[#17307A] shadow-xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-white text-[#17307A] shadow-xs border border-slate-200/80 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
               }`}
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
-              <span>{language === 'hi' ? 'एचएसएन जीएसटी चालान' : 'Apply HSN GST'}</span>
+              <FileSpreadsheet className={`w-3.5 h-3.5 shrink-0 ${gstMode === 'GST_INVOICE' ? 'text-[#17307A]' : 'text-slate-400'}`} />
+              <span className="truncate">{language === 'hi' ? 'एचएसएन जीएसटी चालान' : 'Apply HSN GST'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setGstMode('STANDARD_BILL')}
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border ${
+              className={`py-1.5 px-2 rounded-md text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 gstMode === 'STANDARD_BILL'
-                  ? 'bg-[#17307A] text-white border-[#17307A] shadow-xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-white text-[#17307A] shadow-xs border border-slate-200/80 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
               }`}
             >
-              <FileText className="w-3.5 h-3.5 shrink-0" />
-              <span>{language === 'hi' ? 'सामान्य चालान' : 'Standard Bill'}</span>
+              <FileText className={`w-3.5 h-3.5 shrink-0 ${gstMode === 'STANDARD_BILL' ? 'text-[#17307A]' : 'text-slate-400'}`} />
+              <span className="truncate">{language === 'hi' ? 'सामान्य चालान' : 'Standard Bill'}</span>
             </button>
           </div>
-        </div>
 
-        {sendSuccessToast && (
-          <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-1.5 text-[11px] sm:text-xs text-emerald-800 font-medium animate-in fade-in">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>
-              {language === 'hi'
-                ? 'बिल का विवरण व्हाट्सएप द्वारा सफलतापूर्वक भेजा गया।'
-                : 'Bill link and summary successfully dispatched to retailer via WhatsApp.'}
-            </span>
-          </div>
-        )}
+          {sendSuccessToast && (
+            <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-1.5 text-[11px] sm:text-xs text-emerald-800 font-medium animate-in fade-in">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>
+                {language === 'hi'
+                  ? 'बिल का विवरण व्हाट्सएप द्वारा सफलतापूर्वक भेजा गया।'
+                  : 'Bill link and summary successfully dispatched to retailer via WhatsApp.'}
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Main Printable Bill Canvas */}
       <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 shadow-xs p-3 sm:p-8 space-y-3 sm:space-y-5 font-sans print:border-none print:shadow-none print:p-0 print:rounded-none">
         {/* Header: Distributor Info & Bill Tag */}
         <div className="flex flex-col sm:flex-row justify-between items-start gap-2.5 sm:gap-4 pb-2.5 sm:pb-4 border-b border-slate-200">
-          <div className="space-y-0.5">
+          <div className="space-y-0.5 min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#17307A] text-white font-bold flex items-center justify-center text-xs shadow-2xs print:border print:border-slate-800">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#17307A] text-white font-bold flex items-center justify-center text-xs shadow-2xs print:border print:border-slate-800 shrink-0">
                 V
               </div>
-              <div>
-                <h1 className="text-xs sm:text-lg font-bold text-[#17307A] tracking-tight">
+              <div className="min-w-0">
+                <h1 className="text-xs sm:text-lg font-bold text-[#17307A] tracking-tight truncate">
                   {bill.tenant.name}
                 </h1>
-                <p className="text-[10px] sm:text-xs text-slate-500">
+                <p className="text-[10px] sm:text-xs text-slate-500 truncate">
                   Wholesale FMCG, Pharma &amp; Disposables Hub • Ratlam
                 </p>
               </div>
@@ -363,7 +372,7 @@ export default function BillView({ bill }: Props) {
             )}
           </div>
 
-          <div className="text-left sm:text-right space-y-0.5 w-full sm:w-auto">
+          <div className="text-left sm:text-right space-y-0.5 shrink-0 w-full sm:w-auto pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
             <span
               className={`inline-block px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold uppercase tracking-wider border ${
                 gstMode === 'GST_INVOICE'
@@ -379,10 +388,10 @@ export default function BillView({ bill }: Props) {
                 ? 'थोक चालान'
                 : 'Delivery Challan'}
             </span>
-            <div className="text-xs sm:text-sm font-mono font-bold text-slate-900 tracking-tight">
+            <div className="text-xs sm:text-sm font-mono font-bold text-slate-900 tracking-tight whitespace-nowrap">
               {bill.billNumber}
             </div>
-            <div className="text-[10px] sm:text-xs text-slate-500">
+            <div className="text-[10px] sm:text-xs text-slate-500 whitespace-nowrap">
               {language === 'hi' ? 'तारीख' : 'Date'}:{' '}
               {new Date(bill.createdAt).toLocaleDateString('en-IN', {
                 year: 'numeric',
@@ -390,7 +399,7 @@ export default function BillView({ bill }: Props) {
                 day: 'numeric',
               })}
             </div>
-            <div className="text-[10px] sm:text-xs text-slate-500">
+            <div className="text-[10px] sm:text-xs text-slate-500 whitespace-nowrap">
               {language === 'hi' ? 'ऑर्डर' : 'Order'}: <span className="font-mono">{bill.orderNumber}</span>
             </div>
           </div>
@@ -453,8 +462,8 @@ export default function BillView({ bill }: Props) {
           </div>
         </div>
 
-        {/* --- LINE ITEMS: MOBILE CARD VIEW (sm:hidden) --- */}
-        <div className="sm:hidden space-y-1.5">
+        {/* --- LINE ITEMS: MOBILE CARD VIEW (md:hidden, print:hidden) --- */}
+        <div className="md:hidden print:hidden space-y-1.5">
           <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider px-0.5">
             <span>{language === 'hi' ? 'सामग्री विवरण' : 'Items'} ({bill.lines.length})</span>
             <span>{language === 'hi' ? 'राशि' : 'Amount'}</span>
@@ -505,8 +514,8 @@ export default function BillView({ bill }: Props) {
           </div>
         </div>
 
-        {/* --- LINE ITEMS: DESKTOP TABLE VIEW (hidden sm:block) --- */}
-        <div className="hidden sm:block">
+        {/* --- LINE ITEMS: DESKTOP TABLE VIEW (hidden md:block, print:block) --- */}
+        <div className="hidden md:block print:block">
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             {gstMode === 'GST_INVOICE' ? (
               /* GST Tax Invoice Line Items Table */
@@ -602,9 +611,9 @@ export default function BillView({ bill }: Props) {
           </div>
         </div>
 
-        {/* --- GSTR-1 HSN TAX BREAKDOWN: MOBILE CARD LIST (sm:hidden) --- */}
+        {/* --- GSTR-1 HSN TAX BREAKDOWN: MOBILE CARD LIST (md:hidden, print:hidden) --- */}
         {gstMode === 'GST_INVOICE' && (
-          <div className="sm:hidden space-y-1 pt-1">
+          <div className="md:hidden print:hidden space-y-1 pt-1">
             <div className="flex items-center justify-between text-[9px] font-bold text-[#17307A] uppercase tracking-wider px-0.5">
               <span>{language === 'hi' ? 'एचएसएन कर विवरण' : 'HSN Tax Breakdown'}</span>
               <span className="text-[8px] text-slate-400">CGST 50% + SGST 50%</span>
@@ -633,9 +642,9 @@ export default function BillView({ bill }: Props) {
           </div>
         )}
 
-        {/* --- GSTR-1 HSN TAX BREAKDOWN: DESKTOP TABLE (hidden sm:block) --- */}
+        {/* --- GSTR-1 HSN TAX BREAKDOWN: DESKTOP TABLE (hidden md:block, print:block) --- */}
         {gstMode === 'GST_INVOICE' && (
-          <div className="hidden sm:block space-y-1 pt-1">
+          <div className="hidden md:block print:block space-y-1 pt-1">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-[#17307A] uppercase tracking-wider flex items-center gap-1">
                 <FileSpreadsheet className="w-3.5 h-3.5 text-[#17307A]" />

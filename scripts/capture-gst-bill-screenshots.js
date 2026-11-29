@@ -5,69 +5,17 @@ const fs = require('fs');
 const ARTIFACTS_DIR = 'C:\\Users\\harsh\\.gemini\\antigravity\\brain\\fe8f5507-fca0-4de4-881c-f87774f675fa';
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const BASE_URL = 'http://localhost:3000';
-const BILL_URL = `${BASE_URL}/d/bills/BILL-GST-DEMO`;
+const BILL_URL = `${BASE_URL}/d/bills/cmwvz9ilj03qsfb8fa8stxv63`;
 
 async function main() {
-  console.log('Launching browser to capture live bill screenshots...');
+  console.log('Launching browser to capture improved bill screenshots...');
   const browser = await chromium.launch({
     executablePath: CHROME_PATH,
     headless: true,
   });
 
   // ==========================================
-  // 1. DESKTOP CONTEXT
-  // ==========================================
-  const desktopContext = await browser.newContext({
-    viewport: { width: 1366, height: 900 },
-    deviceScaleFactor: 1,
-  });
-
-  const desktopPage = await desktopContext.newPage();
-  console.log('Logging in to distributor session (Desktop)...');
-  await desktopPage.goto(`${BASE_URL}/d/login?lang=en`, { waitUntil: 'networkidle' });
-
-  try {
-    const demoBtn = desktopPage.locator('button:has-text("Quick 1-Click Demo Unlock"), button:has-text("डेमो अनलॉक")');
-    if (await demoBtn.count() > 0) {
-      await demoBtn.first().click();
-      await desktopPage.waitForURL('**/d/dashboard**', { timeout: 10000 }).catch(() => {});
-      await desktopPage.waitForTimeout(1000);
-    }
-  } catch (e) {
-    console.log('Desktop login note:', e.message);
-  }
-
-  // --- CAPTURE 1: DESKTOP GST TAX INVOICE ---
-  console.log('Navigating to bill page (Desktop)...');
-  await desktopPage.goto(BILL_URL, { waitUntil: 'networkidle' });
-  await desktopPage.waitForTimeout(1500);
-
-  const gstBtn = desktopPage.locator('button:has-text("Apply HSN GST")');
-  if (await gstBtn.count() > 0) {
-    await gstBtn.click();
-    await desktopPage.waitForTimeout(600);
-  }
-
-  const desktopGstPath = path.join(ARTIFACTS_DIR, 'gst_bill_desktop_view.png');
-  console.log('Capturing Desktop GST View:', desktopGstPath);
-  await desktopPage.screenshot({ path: desktopGstPath, fullPage: true });
-
-  // --- CAPTURE 2: DESKTOP STANDARD BILL ---
-  console.log('Switching to Standard Bill (Desktop)...');
-  const stdBtn = desktopPage.locator('button:has-text("Standard Bill")');
-  if (await stdBtn.count() > 0) {
-    await stdBtn.click();
-    await desktopPage.waitForTimeout(600);
-  }
-
-  const desktopStdPath = path.join(ARTIFACTS_DIR, 'standard_bill_desktop_view.png');
-  console.log('Capturing Desktop Standard View:', desktopStdPath);
-  await desktopPage.screenshot({ path: desktopStdPath, fullPage: true });
-
-  await desktopContext.close();
-
-  // ==========================================
-  // 2. MOBILE CONTEXT (Strict iPhone 13 / 390x844 pixel-matching)
+  // 1. MOBILE CONTEXT (Matching user's mobile phone)
   // ==========================================
   const mobileContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -92,47 +40,77 @@ async function main() {
     console.log('Mobile login note:', e.message);
   }
 
-  // --- CAPTURE 3: MOBILE GST TAX INVOICE ---
+  // --- CAPTURE 1: MOBILE GST TAX INVOICE ---
   console.log('Navigating to bill page (Mobile)...');
   await mobilePage.goto(BILL_URL, { waitUntil: 'networkidle' });
-  await mobilePage.waitForTimeout(1500);
+  await mobilePage.waitForTimeout(1000);
 
-  const mGstBtn = mobilePage.locator('button:has-text("Apply HSN GST")');
+  const mGstBtn = mobilePage.locator('button:has-text("Apply HSN GST"), button:has-text("एचएसएन जीएसटी")');
   if (await mGstBtn.count() > 0) {
     await mGstBtn.click();
-    await mobilePage.waitForTimeout(600);
+    await mobilePage.waitForTimeout(500);
   }
 
-  // Viewport screenshot (matches exact screen size in user reference)
-  const mobileGstPath = path.join(ARTIFACTS_DIR, 'gst_bill_mobile_view.png');
+  const mobileGstPath = path.join(ARTIFACTS_DIR, 'bill_improved_mobile_gst.png');
   console.log('Capturing Mobile GST Viewport:', mobileGstPath);
   await mobilePage.screenshot({ path: mobileGstPath, fullPage: false });
 
-  // Full page scrolled screenshot
-  const mobileGstFullPath = path.join(ARTIFACTS_DIR, 'gst_bill_mobile_full.png');
+  const mobileGstFullPath = path.join(ARTIFACTS_DIR, 'bill_improved_mobile_gst_full.png');
   console.log('Capturing Mobile GST Full Page:', mobileGstFullPath);
   await mobilePage.screenshot({ path: mobileGstFullPath, fullPage: true });
 
-  // --- CAPTURE 4: MOBILE STANDARD BILL ---
+  // --- CAPTURE 2: MOBILE STANDARD BILL ---
   console.log('Switching to Standard Bill (Mobile)...');
-  const mStdBtn = mobilePage.locator('button:has-text("Standard Bill")');
+  const mStdBtn = mobilePage.locator('button:has-text("Standard Bill"), button:has-text("सामान्य")');
   if (await mStdBtn.count() > 0) {
     await mStdBtn.click();
-    await mobilePage.waitForTimeout(600);
+    await mobilePage.waitForTimeout(500);
   }
 
-  const mobileStdPath = path.join(ARTIFACTS_DIR, 'standard_bill_mobile_view.png');
+  const mobileStdPath = path.join(ARTIFACTS_DIR, 'bill_improved_mobile_standard.png');
   console.log('Capturing Mobile Standard Viewport:', mobileStdPath);
   await mobilePage.screenshot({ path: mobileStdPath, fullPage: false });
 
-  const mobileStdFullPath = path.join(ARTIFACTS_DIR, 'standard_bill_mobile_full.png');
-  console.log('Capturing Mobile Standard Full Page:', mobileStdFullPath);
-  await mobilePage.screenshot({ path: mobileStdFullPath, fullPage: true });
-
   await mobileContext.close();
+
+  // ==========================================
+  // 2. DESKTOP CONTEXT
+  // ==========================================
+  const desktopContext = await browser.newContext({
+    viewport: { width: 1366, height: 900 },
+    deviceScaleFactor: 1,
+  });
+
+  const desktopPage = await desktopContext.newPage();
+  console.log('Logging in to distributor session (Desktop)...');
+  await desktopPage.goto(`${BASE_URL}/d/login?lang=en`, { waitUntil: 'networkidle' });
+
+  try {
+    const demoBtn = desktopPage.locator('button:has-text("Quick 1-Click Demo Unlock"), button:has-text("डेमो अनलॉक")');
+    if (await demoBtn.count() > 0) {
+      await demoBtn.first().click();
+      await desktopPage.waitForURL('**/d/dashboard**', { timeout: 10000 }).catch(() => {});
+      await desktopPage.waitForTimeout(1000);
+    }
+  } catch (e) {}
+
+  console.log('Navigating to bill page (Desktop)...');
+  await desktopPage.goto(BILL_URL, { waitUntil: 'networkidle' });
+  await desktopPage.waitForTimeout(1000);
+
+  const desktopGstPath = path.join(ARTIFACTS_DIR, 'bill_improved_desktop_gst.png');
+  console.log('Capturing Desktop GST View:', desktopGstPath);
+  await desktopPage.screenshot({ path: desktopGstPath, fullPage: true });
+
+  await desktopContext.close();
   await browser.close();
-  console.log('All screenshots captured successfully!');
+  console.log('All improved screenshots captured successfully!');
 }
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
 
 main().catch((err) => {
   console.error(err);

@@ -197,6 +197,7 @@ export default function OrderInbox({ initialOrders, areas = [] }: Props) {
   const [collapsedAreas, setCollapsedAreas] = useState<Record<string, boolean>>({});
   const [isUpdating, setIsUpdating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [navigatingBillId, setNavigatingBillId] = useState<string | null>(null);
 
   // Substitution state
   const [orderSubstitutions, setOrderSubstitutions] = useState<Record<string, SubstitutionRecord>>({});
@@ -1229,10 +1230,21 @@ export default function OrderInbox({ initialOrders, areas = [] }: Props) {
               {/* Direct Bill & UPI QR Link */}
               <Link
                 href={`/d/bills/${selectedOrder.id}`}
-                className="w-full py-2.5 px-4 rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 text-[#17307A] font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-2xs"
+                prefetch={true}
+                onClick={() => setNavigatingBillId(selectedOrder.id)}
+                className="w-full py-2.5 px-4 rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 active:scale-95 text-[#17307A] font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-2xs"
               >
-                <Receipt className="w-4 h-4 text-[#F58220]" />
-                <span>{language === 'hi' ? 'थोक बिल और यूपीआई क्यूआर देखें' : 'View Bill & UPI QR'}</span>
+                {navigatingBillId === selectedOrder.id ? (
+                  <span className="flex items-center gap-2">
+                    <span className="w-3.5 h-3.5 border-2 border-[#17307A] border-t-transparent rounded-full animate-spin" />
+                    <span>{language === 'hi' ? 'बिल लोड हो रहा है...' : 'Opening Bill & QR...'}</span>
+                  </span>
+                ) : (
+                  <>
+                    <Receipt className="w-4 h-4 text-[#F58220]" />
+                    <span>{language === 'hi' ? 'थोक बिल और यूपीआई क्यूआर देखें' : 'View Bill & UPI QR'}</span>
+                  </>
+                )}
               </Link>
 
               <div className="flex items-center gap-2.5 w-full">
