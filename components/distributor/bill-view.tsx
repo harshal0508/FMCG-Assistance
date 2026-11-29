@@ -111,7 +111,7 @@ export default function BillView({ bill }: Props) {
     )}&tr=${encodeURIComponent(bill.upiReference || bill.billNumber)}`;
 
     QRCode.toDataURL(upiUri, {
-      width: 200,
+      width: 180,
       margin: 1.5,
       color: {
         dark: '#17307A',
@@ -200,7 +200,7 @@ export default function BillView({ bill }: Props) {
           href="/d/orders"
           className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-slate-600 hover:text-[#17307A] transition-colors"
         >
-          <ArrowLeft className="w-3 h-3 text-[#17307A]" />
+          <ArrowLeft className="w-3.5 h-3.5 text-[#17307A]" />
           <span>{language === 'hi' ? 'ऑर्डर सूची' : 'Back to Orders'}</span>
         </Link>
 
@@ -299,7 +299,7 @@ export default function BillView({ bill }: Props) {
                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
-              <FileSpreadsheet className="w-3 h-3 shrink-0" />
+              <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
               <span>{language === 'hi' ? 'एचएसएन जीएसटी चालान' : 'Apply HSN GST'}</span>
             </button>
 
@@ -312,7 +312,7 @@ export default function BillView({ bill }: Props) {
                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
-              <FileText className="w-3 h-3 shrink-0" />
+              <FileText className="w-3.5 h-3.5 shrink-0" />
               <span>{language === 'hi' ? 'सामान्य चालान' : 'Standard Bill'}</span>
             </button>
           </div>
@@ -331,16 +331,16 @@ export default function BillView({ bill }: Props) {
       </div>
 
       {/* Main Printable Bill Canvas */}
-      <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 shadow-xs p-3 sm:p-8 space-y-3 sm:space-y-6 print:p-0 print:border-none print:shadow-none font-sans">
+      <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 shadow-xs p-3 sm:p-8 space-y-3 sm:space-y-5 font-sans">
         {/* Header: Distributor Info & Bill Tag */}
-        <div className="flex flex-col sm:flex-row justify-between items-start gap-2.5 sm:gap-4 pb-3 sm:pb-5 border-b border-slate-200">
+        <div className="flex flex-col sm:flex-row justify-between items-start gap-2.5 sm:gap-4 pb-2.5 sm:pb-4 border-b border-slate-200">
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg bg-[#17307A] text-white font-bold flex items-center justify-center text-xs sm:text-sm shadow-2xs print:border print:border-slate-800">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#17307A] text-white font-bold flex items-center justify-center text-xs shadow-2xs print:border print:border-slate-800">
                 V
               </div>
               <div>
-                <h1 className="text-sm sm:text-xl font-bold text-[#17307A] tracking-tight">
+                <h1 className="text-xs sm:text-lg font-bold text-[#17307A] tracking-tight">
                   {bill.tenant.name}
                 </h1>
                 <p className="text-[10px] sm:text-xs text-slate-500">
@@ -353,7 +353,7 @@ export default function BillView({ bill }: Props) {
             </p>
             {gstMode === 'GST_INVOICE' && (
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-[9px] sm:text-[11px] font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                <span className="text-[9px] sm:text-[10px] font-mono font-bold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
                   GSTIN: {gstinDisplay}
                 </span>
                 <span className="text-[9px] sm:text-[10px] font-medium text-slate-500">
@@ -379,7 +379,7 @@ export default function BillView({ bill }: Props) {
                 ? 'थोक चालान'
                 : 'Delivery Challan'}
             </span>
-            <div className="text-xs sm:text-base font-mono font-bold text-slate-900 tracking-tight">
+            <div className="text-xs sm:text-sm font-mono font-bold text-slate-900 tracking-tight">
               {bill.billNumber}
             </div>
             <div className="text-[10px] sm:text-xs text-slate-500">
@@ -397,8 +397,8 @@ export default function BillView({ bill }: Props) {
         </div>
 
         {/* Bill To & Status Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4 bg-slate-50/70 p-2.5 sm:p-4 rounded-lg sm:rounded-xl border border-slate-200/80">
-          <div className="space-y-0.5 text-[11px] sm:text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-4 bg-slate-50/70 p-2.5 sm:p-3.5 rounded-lg sm:rounded-xl border border-slate-200/80">
+          <div className="space-y-0.5 text-[10px] sm:text-xs">
             <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">
               {language === 'hi' ? 'दुकानदार का विवरण' : 'Billed To'}
             </span>
@@ -422,24 +422,24 @@ export default function BillView({ bill }: Props) {
             )}
           </div>
 
-          <div className="space-y-1.5 text-[11px] sm:text-xs sm:text-right flex flex-col sm:items-end justify-between">
+          <div className="space-y-1 text-[10px] sm:text-xs sm:text-right flex flex-col sm:items-end justify-between">
             <div>
               <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">
                 {language === 'hi' ? 'भुगतान स्थिति' : 'Payment Status'}
               </span>
               <div className="pt-0.5">
                 {bill.status === 'PAID' ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] sm:text-xs font-bold border border-emerald-200">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[9px] sm:text-[11px] font-bold border border-emerald-200">
                     <CheckCircle2 className="w-3 h-3" />
                     <span>{language === 'hi' ? 'पूर्ण भुगतान' : 'PAID IN FULL'}</span>
                   </span>
                 ) : bill.status === 'PARTIALLY_PAID' ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10px] sm:text-xs font-bold border border-amber-200">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[9px] sm:text-[11px] font-bold border border-amber-200">
                     <Clock className="w-3 h-3" />
                     <span>{language === 'hi' ? 'आंशिक भुगतान' : 'PARTIALLY PAID'}</span>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[10px] sm:text-xs font-bold border border-rose-200">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[9px] sm:text-[11px] font-bold border border-rose-200">
                     <AlertCircle className="w-3 h-3" />
                     <span>{language === 'hi' ? 'बकाया भुगतान' : 'PAYMENT DUE'}</span>
                   </span>
@@ -453,58 +453,110 @@ export default function BillView({ bill }: Props) {
           </div>
         </div>
 
-        {/* Itemised Lines Table */}
-        <div className="space-y-1.5">
-          <div className="overflow-x-auto rounded-lg sm:rounded-xl border border-slate-200">
+        {/* --- LINE ITEMS: MOBILE CARD VIEW (sm:hidden) --- */}
+        <div className="sm:hidden space-y-1.5">
+          <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider px-0.5">
+            <span>{language === 'hi' ? 'सामग्री विवरण' : 'Items'} ({bill.lines.length})</span>
+            <span>{language === 'hi' ? 'राशि' : 'Amount'}</span>
+          </div>
+          <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white p-2 space-y-1">
+            {gstMode === 'GST_INVOICE'
+              ? gstCalc.taxLines.map((line, idx) => (
+                  <div key={line.id} className="pt-1.5 first:pt-0 flex items-start justify-between gap-2 text-[10px]">
+                    <div className="space-y-0.5 flex-1 min-w-0">
+                      <div className="flex items-center gap-1">
+                        <span className="text-[9px] text-slate-400 font-mono">#{idx + 1}</span>
+                        <span className="font-semibold text-slate-900 truncate">{line.name}</span>
+                      </div>
+                      {line.hindiName && (
+                        <div className="text-[9px] text-slate-400">{line.hindiName}</div>
+                      )}
+                      <div className="flex flex-wrap items-center gap-1.5 text-[9px] text-slate-500 pt-0.5">
+                        <span className="font-mono bg-slate-100 px-1 rounded text-slate-700 font-semibold">HSN {line.hsnCode}</span>
+                        <span className="text-blue-700 font-semibold">GST {line.gstRatePercent}%</span>
+                        <span>{line.quantity} {line.unit} × {formatRupees(line.ratePaise)}</span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-bold text-slate-900 font-mono text-[11px]">{formatRupees(line.lineTotalPaise)}</div>
+                      <div className="text-[8px] text-slate-400 font-mono">Tax: {formatRupees(line.totalTaxPaise)}</div>
+                    </div>
+                  </div>
+                ))
+              : bill.lines.map((line, idx) => (
+                  <div key={line.id} className="pt-1.5 first:pt-0 flex items-start justify-between gap-2 text-[10px]">
+                    <div className="space-y-0.5 flex-1 min-w-0">
+                      <div className="flex items-center gap-1">
+                        <span className="text-[9px] text-slate-400 font-mono">#{idx + 1}</span>
+                        <span className="font-semibold text-slate-900 truncate">{line.name}</span>
+                      </div>
+                      {line.hindiName && (
+                        <div className="text-[9px] text-slate-400">{line.hindiName}</div>
+                      )}
+                      <div className="text-[9px] text-slate-500 pt-0.5">
+                        <span>{line.quantity} {line.unit} × {formatRupees(line.ratePaise)}</span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-bold text-slate-900 font-mono text-[11px]">{formatRupees(line.totalPaise)}</div>
+                    </div>
+                  </div>
+                ))}
+          </div>
+        </div>
+
+        {/* --- LINE ITEMS: DESKTOP TABLE VIEW (hidden sm:block) --- */}
+        <div className="hidden sm:block">
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
             {gstMode === 'GST_INVOICE' ? (
               /* GST Tax Invoice Line Items Table */
-              <table className="w-full text-left text-[10px] sm:text-xs">
-                <thead className="bg-[#17307A] text-white uppercase text-[9px] sm:text-[10px] font-bold tracking-wider">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#17307A] text-white uppercase text-[10px] font-bold tracking-wider">
                   <tr>
-                    <th className="p-1.5 sm:p-2 w-8 text-center">#</th>
-                    <th className="p-1.5 sm:p-2">{language === 'hi' ? 'सामग्री विवरण' : 'Item Description'}</th>
-                    <th className="p-1.5 sm:p-2 text-center">{language === 'hi' ? 'एचएसएन' : 'HSN'}</th>
-                    <th className="p-1.5 sm:p-2 text-center">{language === 'hi' ? 'जीएसटी' : 'GST'}</th>
-                    <th className="p-1.5 sm:p-2 text-center">{language === 'hi' ? 'इकाई' : 'Unit'}</th>
-                    <th className="p-1.5 sm:p-2 text-center">{language === 'hi' ? 'मात्रा' : 'Qty'}</th>
-                    <th className="p-1.5 sm:p-2 text-right">{language === 'hi' ? 'दर' : 'Rate (PTR)'}</th>
-                    <th className="p-1.5 sm:p-2 text-right">{language === 'hi' ? 'कर योग्य' : 'Taxable'}</th>
-                    <th className="p-1.5 sm:p-2 text-right">{language === 'hi' ? 'केन्द्रीय कर' : 'CGST'}</th>
-                    <th className="p-1.5 sm:p-2 text-right">{language === 'hi' ? 'राज्य कर' : 'SGST'}</th>
-                    <th className="p-1.5 sm:p-2 text-right">{language === 'hi' ? 'कुल राशि' : 'Amount'}</th>
+                    <th className="p-2 w-8 text-center">#</th>
+                    <th className="p-2">{language === 'hi' ? 'सामग्री विवरण' : 'Item Description'}</th>
+                    <th className="p-2 text-center">{language === 'hi' ? 'एचएसएन' : 'HSN'}</th>
+                    <th className="p-2 text-center">{language === 'hi' ? 'जीएसटी' : 'GST'}</th>
+                    <th className="p-2 text-center">{language === 'hi' ? 'इकाई' : 'Unit'}</th>
+                    <th className="p-2 text-center">{language === 'hi' ? 'मात्रा' : 'Qty'}</th>
+                    <th className="p-2 text-right">{language === 'hi' ? 'दर' : 'Rate (PTR)'}</th>
+                    <th className="p-2 text-right">{language === 'hi' ? 'कर योग्य' : 'Taxable'}</th>
+                    <th className="p-2 text-right">{language === 'hi' ? 'केन्द्रीय कर' : 'CGST'}</th>
+                    <th className="p-2 text-right">{language === 'hi' ? 'राज्य कर' : 'SGST'}</th>
+                    <th className="p-2 text-right">{language === 'hi' ? 'कुल राशि' : 'Amount'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                   {gstCalc.taxLines.map((line, idx) => (
                     <tr key={line.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="p-1.5 sm:p-2 text-center text-slate-400 font-mono text-[9px] sm:text-[10px]">{idx + 1}</td>
-                      <td className="p-1.5 sm:p-2 font-medium text-slate-900">
+                      <td className="p-2 text-center text-slate-400 font-mono text-[10px]">{idx + 1}</td>
+                      <td className="p-2 font-medium text-slate-900">
                         <div>{line.name}</div>
                         {line.hindiName && (
-                          <div className="text-[9px] sm:text-[10px] text-slate-400 font-normal">{line.hindiName}</div>
+                          <div className="text-[10px] text-slate-400 font-normal">{line.hindiName}</div>
                         )}
                       </td>
-                      <td className="p-1.5 sm:p-2 text-center font-mono text-[9px] sm:text-[10px] font-bold text-slate-600">
+                      <td className="p-2 text-center font-mono text-[10px] font-bold text-slate-600">
                         {line.hsnCode}
                       </td>
-                      <td className="p-1.5 sm:p-2 text-center font-mono text-[9px] sm:text-[10px] text-blue-700 font-semibold">
+                      <td className="p-2 text-center font-mono text-[10px] text-blue-700 font-semibold">
                         {line.gstRatePercent}%
                       </td>
-                      <td className="p-1.5 sm:p-2 text-center uppercase text-slate-500 text-[9px] sm:text-[10px] font-bold">
+                      <td className="p-2 text-center uppercase text-slate-500 text-[10px] font-bold">
                         {line.unit}
                       </td>
-                      <td className="p-1.5 sm:p-2 text-center font-bold text-slate-900">{line.quantity}</td>
-                      <td className="p-1.5 sm:p-2 text-right font-mono text-slate-600">{formatRupees(line.ratePaise)}</td>
-                      <td className="p-1.5 sm:p-2 text-right font-mono text-slate-700">
+                      <td className="p-2 text-center font-bold text-slate-900">{line.quantity}</td>
+                      <td className="p-2 text-right font-mono text-slate-600">{formatRupees(line.ratePaise)}</td>
+                      <td className="p-2 text-right font-mono text-slate-700">
                         {formatRupees(line.taxableAmountPaise)}
                       </td>
-                      <td className="p-1.5 sm:p-2 text-right font-mono text-slate-500 text-[9px] sm:text-[10px]">
+                      <td className="p-2 text-right font-mono text-slate-500 text-[10px]">
                         {formatRupees(line.cgstPaise)}
                       </td>
-                      <td className="p-1.5 sm:p-2 text-right font-mono text-slate-500 text-[9px] sm:text-[10px]">
+                      <td className="p-2 text-right font-mono text-slate-500 text-[10px]">
                         {formatRupees(line.sgstPaise)}
                       </td>
-                      <td className="p-1.5 sm:p-2 text-right font-mono font-bold text-slate-900">
+                      <td className="p-2 text-right font-mono font-bold text-slate-900">
                         {formatRupees(line.lineTotalPaise)}
                       </td>
                     </tr>
@@ -513,33 +565,33 @@ export default function BillView({ bill }: Props) {
               </table>
             ) : (
               /* Standard Wholesale Bill Lines Table */
-              <table className="w-full text-left text-[10px] sm:text-xs">
-                <thead className="bg-[#17307A] text-white uppercase text-[9px] sm:text-[10px] font-bold tracking-wider">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#17307A] text-white uppercase text-[10px] font-bold tracking-wider">
                   <tr>
-                    <th className="p-1.5 sm:p-2 w-8 text-center">#</th>
-                    <th className="p-1.5 sm:p-2">{language === 'hi' ? 'वस्तु का नाम' : 'Item Description'}</th>
-                    <th className="p-1.5 sm:p-2 text-center">{language === 'hi' ? 'इकाई' : 'Unit'}</th>
-                    <th className="p-1.5 sm:p-2 text-center">{language === 'hi' ? 'मात्रा' : 'Qty'}</th>
-                    <th className="p-1.5 sm:p-2 text-right">{language === 'hi' ? 'थोक दर' : 'Rate (PTR)'}</th>
-                    <th className="p-1.5 sm:p-2 text-right">{language === 'hi' ? 'कुल राशि' : 'Amount'}</th>
+                    <th className="p-2.5 w-10 text-center">#</th>
+                    <th className="p-2.5">{language === 'hi' ? 'वस्तु का नाम' : 'Item Description'}</th>
+                    <th className="p-2.5 text-center">{language === 'hi' ? 'इकाई' : 'Unit'}</th>
+                    <th className="p-2.5 text-center">{language === 'hi' ? 'मात्रा' : 'Qty'}</th>
+                    <th className="p-2.5 text-right">{language === 'hi' ? 'थोक दर' : 'Rate (PTR)'}</th>
+                    <th className="p-2.5 text-right">{language === 'hi' ? 'कुल राशि' : 'Amount'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                   {bill.lines.map((line, idx) => (
                     <tr key={line.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="p-1.5 sm:p-2 text-center text-slate-400 font-mono text-[9px] sm:text-[10px]">{idx + 1}</td>
-                      <td className="p-1.5 sm:p-2 font-medium text-slate-900">
+                      <td className="p-2.5 text-center text-slate-400 font-mono text-[10px]">{idx + 1}</td>
+                      <td className="p-2.5 font-medium text-slate-900">
                         <div>{line.name}</div>
                         {line.hindiName && (
-                          <div className="text-[9px] sm:text-[10px] text-slate-400 font-normal">{line.hindiName}</div>
+                          <div className="text-[10px] text-slate-400 font-normal">{line.hindiName}</div>
                         )}
                       </td>
-                      <td className="p-1.5 sm:p-2 text-center uppercase text-slate-500 text-[9px] sm:text-[10px] font-bold">
+                      <td className="p-2.5 text-center uppercase text-slate-500 text-[10px] font-bold">
                         {line.unit}
                       </td>
-                      <td className="p-1.5 sm:p-2 text-center font-bold text-slate-900">{line.quantity}</td>
-                      <td className="p-1.5 sm:p-2 text-right font-mono text-slate-600">{formatRupees(line.ratePaise)}</td>
-                      <td className="p-1.5 sm:p-2 text-right font-mono font-bold text-slate-900">
+                      <td className="p-2.5 text-center font-bold text-slate-900">{line.quantity}</td>
+                      <td className="p-2.5 text-right font-mono text-slate-600">{formatRupees(line.ratePaise)}</td>
+                      <td className="p-2.5 text-right font-mono font-bold text-slate-900">
                         {formatRupees(line.totalPaise)}
                       </td>
                     </tr>
@@ -550,28 +602,59 @@ export default function BillView({ bill }: Props) {
           </div>
         </div>
 
-        {/* GSTR-1 HSN Tax Breakdown Box (Only shown in GST Mode) */}
+        {/* --- GSTR-1 HSN TAX BREAKDOWN: MOBILE CARD LIST (sm:hidden) --- */}
         {gstMode === 'GST_INVOICE' && (
-          <div className="space-y-1 pt-1">
+          <div className="sm:hidden space-y-1 pt-1">
+            <div className="flex items-center justify-between text-[9px] font-bold text-[#17307A] uppercase tracking-wider px-0.5">
+              <span>{language === 'hi' ? 'एचएसएन कर विवरण' : 'HSN Tax Breakdown'}</span>
+              <span className="text-[8px] text-slate-400">CGST 50% + SGST 50%</span>
+            </div>
+            <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50/60 p-2">
+              {gstCalc.hsnSummary.map((group) => (
+                <div key={`${group.hsnCode}_${group.gstRatePercent}`} className="flex items-center justify-between text-[9px] py-0.5 border-b border-slate-200/50 last:border-none">
+                  <div>
+                    <span className="font-mono font-bold text-slate-800">HSN {group.hsnCode}</span>
+                    <span className="text-blue-700 font-semibold ml-1">({group.gstRatePercent}%)</span>
+                    <span className="text-slate-400 ml-1 text-[8px] truncate max-w-[130px] inline-block align-bottom">
+                      {language === 'hi' ? group.descriptionHi : group.descriptionEn}
+                    </span>
+                  </div>
+                  <div className="text-right font-mono">
+                    <span className="text-slate-500">Taxable {formatRupees(group.taxableAmountPaise)}</span>
+                    <span className="font-bold text-[#17307A] ml-1.5">Tax {formatRupees(group.totalTaxPaise)}</span>
+                  </div>
+                </div>
+              ))}
+              <div className="pt-1 flex justify-between items-center text-[9px] font-bold text-slate-900 border-t border-slate-300">
+                <span>{language === 'hi' ? 'कर योग' : 'Total Tax:'}</span>
+                <span className="font-mono text-[#17307A]">{formatRupees(gstCalc.grandTaxPaise)}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* --- GSTR-1 HSN TAX BREAKDOWN: DESKTOP TABLE (hidden sm:block) --- */}
+        {gstMode === 'GST_INVOICE' && (
+          <div className="hidden sm:block space-y-1 pt-1">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] sm:text-xs font-bold text-[#17307A] uppercase tracking-wider flex items-center gap-1">
-                <FileSpreadsheet className="w-3 h-3 text-[#17307A]" />
+              <span className="text-[11px] font-bold text-[#17307A] uppercase tracking-wider flex items-center gap-1">
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[#17307A]" />
                 <span>
                   {language === 'hi'
                     ? 'एचएसएन कर विवरण'
                     : 'HSN Tax Breakdown (GSTR-1 Compliant)'}
                 </span>
               </span>
-              <span className="text-[9px] text-slate-400">
-                CGST 50% + SGST 50%
+              <span className="text-[10px] text-slate-400">
+                CGST 50% + SGST 50% Intra-State Split
               </span>
             </div>
 
             <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="w-full text-left text-[9px] sm:text-xs bg-slate-50/40">
-                <thead className="bg-slate-100 text-slate-700 uppercase text-[8px] sm:text-[9px] font-bold tracking-wider border-b border-slate-200">
+              <table className="w-full text-left text-xs bg-slate-50/40">
+                <thead className="bg-slate-100 text-slate-700 uppercase text-[9px] font-bold tracking-wider border-b border-slate-200">
                   <tr>
-                    <th className="p-1.5 text-center w-14 sm:w-20">{language === 'hi' ? 'एचएसएन' : 'HSN Code'}</th>
+                    <th className="p-1.5 text-center w-16">{language === 'hi' ? 'एचएसएन' : 'HSN Code'}</th>
                     <th className="p-1.5">{language === 'hi' ? 'श्रेणी' : 'Category / Description'}</th>
                     <th className="p-1.5 text-right">{language === 'hi' ? 'कर योग्य मूल्य' : 'Taxable Value'}</th>
                     <th className="p-1.5 text-right">{language === 'hi' ? 'केन्द्रीय कर' : 'CGST Amount'}</th>
@@ -603,7 +686,7 @@ export default function BillView({ bill }: Props) {
                     </tr>
                   ))}
                 </tbody>
-                <tfoot className="bg-slate-100/80 border-t border-slate-200 font-bold text-slate-800 text-[9px] sm:text-xs">
+                <tfoot className="bg-slate-100/80 border-t border-slate-200 font-bold text-slate-800 text-xs">
                   <tr>
                     <td colSpan={2} className="p-1.5 text-right text-slate-600">
                       {language === 'hi' ? 'कर योग' : 'Tax Summary Total:'}
@@ -630,12 +713,12 @@ export default function BillView({ bill }: Props) {
         {/* Totals & Fixed-Amount UPI QR Section */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-6 items-start pt-2 sm:pt-4 border-t border-slate-200">
           {/* Left: Fixed-Amount UPI QR Code */}
-          <div className="p-2 sm:p-4 rounded-lg sm:rounded-xl border border-slate-200 bg-slate-50/50 flex flex-row items-center gap-2.5 sm:gap-4">
+          <div className="p-2 sm:p-3.5 rounded-lg sm:rounded-xl border border-slate-200 bg-slate-50/50 flex flex-row items-center gap-2.5 sm:gap-4">
             <div className="bg-white p-1.5 rounded-lg border border-slate-200/90 shadow-2xs shrink-0">
               {qrDataUrl ? (
-                <img src={qrDataUrl} alt="UPI Payment QR Code" className="w-20 h-20 sm:w-28 sm:h-28 object-contain" />
+                <img src={qrDataUrl} alt="UPI Payment QR Code" className="w-16 h-16 sm:w-24 sm:h-24 object-contain" />
               ) : (
-                <div className="w-20 h-20 sm:w-28 sm:h-28 bg-slate-100 rounded flex items-center justify-center text-slate-400 text-[10px]">
+                <div className="w-16 h-16 sm:w-24 sm:h-24 bg-slate-100 rounded flex items-center justify-center text-slate-400 text-[9px]">
                   Loading QR...
                 </div>
               )}
@@ -666,7 +749,7 @@ export default function BillView({ bill }: Props) {
           </div>
 
           {/* Right: Totals Calculation Summary */}
-          <div className="space-y-1.5 sm:space-y-2 bg-slate-50 p-2.5 sm:p-4 rounded-lg sm:rounded-xl border border-slate-200 text-[10px] sm:text-xs">
+          <div className="space-y-1 sm:space-y-1.5 bg-slate-50 p-2 sm:p-3.5 rounded-lg sm:rounded-xl border border-slate-200 text-[10px] sm:text-xs">
             {gstMode === 'GST_INVOICE' ? (
               /* GST Totals Breakdown */
               <>
@@ -691,18 +774,18 @@ export default function BillView({ bill }: Props) {
                   </span>
                 </div>
 
-                <div className="flex justify-between items-center font-semibold text-blue-700 bg-blue-50/80 px-2 py-0.5 rounded">
+                <div className="flex justify-between items-center font-semibold text-blue-700 bg-blue-50/80 px-1.5 py-0.5 rounded text-[9px] sm:text-[11px]">
                   <span>{language === 'hi' ? 'कुल कर राशि' : 'Total GST Amount'}</span>
                   <span className="font-mono">
                     +{formatRupees(gstCalc.grandTaxPaise)}
                   </span>
                 </div>
 
-                <div className="pt-1.5 border-t border-slate-300 flex justify-between items-center font-bold text-slate-900">
-                  <span className="text-xs sm:text-sm text-[#17307A]">
+                <div className="pt-1 border-t border-slate-300 flex justify-between items-center font-bold text-slate-900">
+                  <span className="text-[11px] sm:text-xs text-[#17307A]">
                     {language === 'hi' ? 'कुल देय राशि' : 'Total Invoice Amount'}
                   </span>
-                  <span className="text-sm sm:text-base font-mono font-bold text-[#17307A]">
+                  <span className="text-xs sm:text-sm font-mono font-bold text-[#17307A]">
                     {formatRupees(activeTotalPaise)}
                   </span>
                 </div>
@@ -724,11 +807,11 @@ export default function BillView({ bill }: Props) {
                   </span>
                 </div>
 
-                <div className="pt-1.5 border-t border-slate-300 flex justify-between items-center font-bold text-slate-900">
-                  <span className="text-xs sm:text-sm text-[#17307A]">
+                <div className="pt-1 border-t border-slate-300 flex justify-between items-center font-bold text-slate-900">
+                  <span className="text-[11px] sm:text-xs text-[#17307A]">
                     {language === 'hi' ? 'कुल देय राशि' : 'Total Amount Due'}
                   </span>
-                  <span className="text-sm sm:text-base font-mono font-bold text-[#17307A]">
+                  <span className="text-xs sm:text-sm font-mono font-bold text-[#17307A]">
                     {formatRupees(activeTotalPaise)}
                   </span>
                 </div>
@@ -736,7 +819,7 @@ export default function BillView({ bill }: Props) {
             )}
 
             {bill.paidAmountPaise > 0 && (
-              <div className="pt-1.5 border-t border-slate-200 space-y-1">
+              <div className="pt-1 border-t border-slate-200 space-y-0.5 text-[9px] sm:text-[11px]">
                 <div className="flex justify-between items-center text-emerald-700 font-semibold">
                   <span>{language === 'hi' ? 'प्राप्त भुगतान' : 'Amount Paid'}</span>
                   <span className="font-mono">{formatRupees(bill.paidAmountPaise)}</span>
@@ -751,7 +834,7 @@ export default function BillView({ bill }: Props) {
         </div>
 
         {/* Footer Tenant Info */}
-        <div className="pt-3 border-t border-slate-200 text-center text-[9px] sm:text-[10px] text-slate-400">
+        <div className="pt-2 border-t border-slate-200 text-center text-[9px] sm:text-[10px] text-slate-400">
           <p className="font-medium text-slate-500">
             {bill.tenant.name} • Krishi Upaj Mandi, Ratlam (M.P.)
           </p>
