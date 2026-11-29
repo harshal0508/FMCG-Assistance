@@ -331,7 +331,7 @@ export default function BillView({ bill }: Props) {
       </div>
 
       {/* Main Printable Bill Canvas */}
-      <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 shadow-xs p-3 sm:p-8 space-y-3 sm:space-y-5 font-sans">
+      <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 shadow-xs p-3 sm:p-8 space-y-3 sm:space-y-5 font-sans print:border-none print:shadow-none print:p-0 print:rounded-none">
         {/* Header: Distributor Info & Bill Tag */}
         <div className="flex flex-col sm:flex-row justify-between items-start gap-2.5 sm:gap-4 pb-2.5 sm:pb-4 border-b border-slate-200">
           <div className="space-y-0.5">

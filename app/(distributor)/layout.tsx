@@ -177,9 +177,9 @@ export default function DistributorLayout({
     pathname !== '/d/analytics';
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col lg:flex-row text-slate-900 font-sans">
-      {/* Desktop Left Sidebar (100% preserved as-is) */}
-      <aside className="hidden lg:flex flex-col w-64 bg-[#17307A] text-white p-5 border-r border-[#17307A]/20 shrink-0">
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col lg:flex-row text-slate-900 font-sans print:bg-white print:block">
+      {/* Desktop Left Sidebar (100% preserved as-is, hidden during print) */}
+      <aside className="hidden lg:flex flex-col w-64 bg-[#17307A] text-white p-5 border-r border-[#17307A]/20 shrink-0 print:hidden">
         <div className="flex items-center gap-3 pb-6 border-b border-white/10">
           <div className="w-10 h-10 rounded-xl bg-[#F58220] text-white flex items-center justify-center font-bold text-lg shadow-sm">
             V
@@ -265,16 +265,16 @@ export default function DistributorLayout({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0 relative">
+      <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0 relative print:p-0 print:block">
         {/* Instant Top Navigation Progress Indicator */}
         {isNavigating && (
-          <div className="fixed top-0 left-0 right-0 h-0.5 z-50 overflow-hidden bg-slate-100">
+          <div className="fixed top-0 left-0 right-0 h-0.5 z-50 overflow-hidden bg-slate-100 print:hidden">
             <div className="h-full bg-[#F58220] animate-pulse w-full" />
           </div>
         )}
 
-        {/* Top Header Bar for Desktop & Mobile */}
-        <header className="bg-white border-b border-slate-200 px-3 md:px-8 py-2.5 sm:py-3 flex items-center justify-between sticky top-0 z-30 shadow-xs">
+        {/* Top Header Bar for Desktop & Mobile (Hidden during Print) */}
+        <header className="bg-white border-b border-slate-200 px-3 md:px-8 py-2.5 sm:py-3 flex items-center justify-between sticky top-0 z-30 shadow-xs print:hidden">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             {/* Mobile Hamburger Trigger */}
             <button
@@ -331,14 +331,14 @@ export default function DistributorLayout({
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 p-3.5 md:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-3.5 md:p-6 lg:p-8 max-w-7xl w-full mx-auto print:p-0 print:m-0 print:max-w-none print:w-full">
           {children}
         </main>
       </div>
 
       {/* Mobile Slide-Out Navigation Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
+        <div className="lg:hidden fixed inset-0 z-50 flex print:hidden">
           {/* Backdrop */}
           <div
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity"
@@ -452,8 +452,8 @@ export default function DistributorLayout({
         </div>
       )}
 
-      {/* Mobile Bottom Navigation Bar (Hidden on lg+) */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg px-1 h-16 flex items-center justify-around">
+      {/* Mobile Bottom Navigation Bar (Hidden on lg+ and during print) */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg px-1 h-16 flex items-center justify-around print:hidden">
         {/* 1. Dashboard */}
         <Link
           href="/d/dashboard"
