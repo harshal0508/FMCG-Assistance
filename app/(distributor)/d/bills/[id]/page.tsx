@@ -31,7 +31,11 @@ export default async function BillDetailPage({ params }: Props) {
             include: {
               tenant_product: {
                 include: {
-                  master_product: true,
+                  master_product: {
+                    include: {
+                      category: true,
+                    },
+                  },
                 },
               },
             },
@@ -39,6 +43,11 @@ export default async function BillDetailPage({ params }: Props) {
         },
       },
       allocations: true,
+      events: {
+        where: { event_type: 'SENT' },
+        orderBy: { created_at: 'desc' },
+        take: 1,
+      },
     },
     orderBy: { version: 'desc' },
   });
@@ -56,6 +65,8 @@ export default async function BillDetailPage({ params }: Props) {
     status = 'PARTIALLY_PAID';
   }
 
+  const sentToRetailerAt = billRecord.events?.[0]?.created_at?.toISOString() || null;
+
   const formatted: BillData = {
     id: billRecord.id,
     billNumber: billRecord.bill_number,
@@ -67,6 +78,7 @@ export default async function BillDetailPage({ params }: Props) {
     paidAmountPaise,
     upiReference: billRecord.upi_reference,
     upiString: billRecord.upi_string,
+    sentToRetailerAt,
     tenant: {
       name: billRecord.tenant.name,
       ownerName: billRecord.tenant.owner_name,
@@ -77,6 +89,7 @@ export default async function BillDetailPage({ params }: Props) {
       upiId: billRecord.tenant.upi_id || 'demo@invalid',
     },
     shop: {
+      id: billRecord.shop.id,
       name: billRecord.shop.name,
       ownerName: billRecord.shop.owner_name,
       shopNumber: billRecord.shop.shop_number,
@@ -92,6 +105,8 @@ export default async function BillDetailPage({ params }: Props) {
       quantity: l.display_quantity,
       ratePaise: l.price_paise_snapshot,
       totalPaise: l.price_paise_snapshot * l.display_quantity,
+      categoryName: l.tenant_product.master_product?.category?.name || null,
+      subGroup: l.tenant_product.sub_group || null,
     })),
   };
 
