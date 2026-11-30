@@ -821,29 +821,31 @@ export default function BillView({
               </div>
             </div>
 
-            {/* 1-Click Pay Button */}
-            <div className="pt-1 print:hidden border-t border-slate-200/70">
-              <a
-                href={`upi://pay?pa=${encodeURIComponent(bill.tenant.upiId)}&pn=${encodeURIComponent(
-                  bill.tenant.name
-                )}&am=${(activeTotalPaise / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(
-                  `Bill ${bill.billNumber}`
-                )}&tr=${encodeURIComponent(bill.upiReference || bill.billNumber)}`}
-                className="w-full flex items-center justify-center gap-2 py-2 sm:py-2.5 px-3 rounded-lg sm:rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-all active:scale-[0.98] cursor-pointer"
-              >
-                <IndianRupee className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-200" />
-                <span>
+            {/* 1-Click Pay Button (Retailer View only - Retailers pay the distributor, distributor does not pay themselves) */}
+            {isRetailerView && (
+              <div className="pt-1 print:hidden border-t border-slate-200/70">
+                <a
+                  href={`upi://pay?pa=${encodeURIComponent(bill.tenant.upiId)}&pn=${encodeURIComponent(
+                    bill.tenant.name
+                  )}&am=${(activeTotalPaise / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(
+                    `Bill ${bill.billNumber}`
+                  )}&tr=${encodeURIComponent(bill.upiReference || bill.billNumber)}`}
+                  className="w-full flex items-center justify-center gap-2 py-2 sm:py-2.5 px-3 rounded-lg sm:rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-all active:scale-[0.98] cursor-pointer"
+                >
+                  <IndianRupee className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-200" />
+                  <span>
+                    {language === 'hi'
+                      ? `${formatRupees(activeTotalPaise)} का भुगतान करें`
+                      : `Pay ${formatRupees(activeTotalPaise)}`}
+                  </span>
+                </a>
+                <p className="text-[8px] sm:text-[9px] text-slate-400 text-center mt-1">
                   {language === 'hi'
-                    ? `${formatRupees(activeTotalPaise)} का भुगतान करें`
-                    : `Pay ${formatRupees(activeTotalPaise)}`}
-                </span>
-              </a>
-              <p className="text-[8px] sm:text-[9px] text-slate-400 text-center mt-1">
-                {language === 'hi'
-                  ? 'सीधे यूपीआई ऐप से भुगतान करने के लिए बटन दबाएं।'
-                  : 'Tap button to pay directly via UPI app.'}
-              </p>
-            </div>
+                    ? 'सीधे यूपीआई ऐप से भुगतान करने के लिए बटन दबाएं।'
+                    : 'Tap button to pay directly via UPI app.'}
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Right: Totals Calculation Summary */}
