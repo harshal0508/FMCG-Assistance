@@ -10,9 +10,13 @@ interface Props {
   params: {
     id: string;
   };
+  searchParams?: {
+    mode?: string;
+    view?: string;
+  };
 }
 
-export default async function BillDetailPage({ params }: Props) {
+export default async function BillDetailPage({ params, searchParams }: Props) {
   const { id } = params;
 
   // Find bill by bill id, bill number, or order id
@@ -197,10 +201,30 @@ export default async function BillDetailPage({ params }: Props) {
     })),
   };
 
+  // Resolve GST mode from URL query or last recorded send event
+  let initialGstMode: 'GST_INVOICE' | 'STANDARD_BILL' | undefined;
+  if (searchParams?.mode === 'gst') {
+    initialGstMode = 'GST_INVOICE';
+  } else if (searchParams?.mode === 'standard') {
+    initialGstMode = 'STANDARD_BILL';
+  } else if (billRecord.events?.[0]?.metadata_json) {
+    try {
+      const meta = JSON.parse(billRecord.events[0].metadata_json);
+      if (meta.gst_mode === 'GST_INVOICE' || meta.gst_mode === 'STANDARD_BILL') {
+        initialGstMode = meta.gst_mode;
+      }
+    } catch {}
+  }
+
+  if (!initialGstMode) {
+    initialGstMode = formatted.tenant.enableGst ? 'GST_INVOICE' : 'STANDARD_BILL';
+  }
+
+  const isRetailerView = searchParams?.view === 'retailer';
+
   // Pre-generate UPI QR code on the server for instant client paint
-  const defaultGstMode = formatted.tenant.enableGst ? 'GST_INVOICE' : 'STANDARD_BILL';
   const gstCalc = calculateGstForBill(formatted.lines);
-  const activeTotalPaise = defaultGstMode === 'GST_INVOICE' ? gstCalc.grandTotalPaise : formatted.totalPaise;
+  const activeTotalPaise = initialGstMode === 'GST_INVOICE' ? gstCalc.grandTotalPaise : formatted.totalPaise;
 
   const upiUri = `upi://pay?pa=${encodeURIComponent(formatted.tenant.upiId)}&pn=${encodeURIComponent(
     formatted.tenant.name
@@ -222,5 +246,12 @@ export default async function BillDetailPage({ params }: Props) {
     console.error('Server-side QR generation error:', err);
   }
 
-  return <BillView bill={formatted} initialQrDataUrl={initialQrDataUrl} />;
+  return (
+    <BillView
+      bill={formatted}
+      initialGstMode={initialGstMode}
+      initialQrDataUrl={initialQrDataUrl}
+      initialIsRetailerView={isRetailerView}
+    />
+  );
 }

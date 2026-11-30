@@ -79,6 +79,7 @@ interface Props {
   shops: ShopSummary[];
   brands: BrandSummary[];
   products: ProductSummary[];
+  tenantId?: string;
 }
 
 const BRAND_BADGES: Record<string, { bg: string; text: string; initial: string }> = {
@@ -89,7 +90,7 @@ const BRAND_BADGES: Record<string, { bg: string; text: string; initial: string }
   'SpiceCraft': { bg: 'bg-purple-600', text: 'text-white', initial: 'SC' },
 };
 
-export default function PhoneOrderEntry({ shops, brands = [], products }: Props) {
+export default function PhoneOrderEntry({ shops, brands = [], products, tenantId }: Props) {
   const { language, t } = useTranslation();
   const [selectedShopId, setSelectedShopId] = useState<string>('');
   const [shopSearch, setShopSearch] = useState<string>('');
@@ -113,6 +114,15 @@ export default function PhoneOrderEntry({ shops, brands = [], products }: Props)
   ]);
 
   const [pricingData, setPricingData] = useState<any | null>(null);
+
+  // Client-side estimated subtotal fallback ensuring totals are never blank
+  const clientEstimatedSubtotalPaise = useMemo(() => {
+    return lines.reduce((acc, line) => {
+      const prod = products.find((p) => p.id === line.tenantProductId);
+      if (!prod) return acc;
+      return acc + (prod.rate_paise * (Number(line.qty) || 0));
+    }, 0);
+  }, [lines, products]);
   const [isCalculatingPricing, setIsCalculatingPricing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -161,7 +171,7 @@ export default function PhoneOrderEntry({ shops, brands = [], products }: Props)
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            tenantId: 'tenant_shree_shyam_alwar',
+            tenantId: tenantId || 'tenant_shree_shyam_alwar',
             shopId: selectedShopId,
             items: payloadItems,
           }),
@@ -355,26 +365,26 @@ export default function PhoneOrderEntry({ shops, brands = [], products }: Props)
 
       {/* Success Notification Banner */}
       {successResult && (
-        <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm animate-in fade-in">
-          <div className="flex items-center gap-3">
+        <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-col md:flex-row items-start md:items-center justify-between gap-3.5 shadow-sm animate-in fade-in">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
               <CheckCircle2 className="w-6 h-6" />
             </div>
-            <div>
-              <h3 className="text-sm font-bold text-emerald-900">
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-emerald-900 truncate">
                 {t('orderBookedSuccess')}
               </h3>
-              <p className="text-xs text-emerald-700 mt-0.5">
+              <p className="text-xs text-emerald-700 mt-0.5 break-words">
                 {t('orderNumber')}{' '}
                 <span className="font-mono font-bold">#{successResult.orderNumber}</span>{' '}
                 — logged directly into Order Inbox.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center gap-2 w-full md:w-auto shrink-0 flex-wrap sm:flex-nowrap">
             <Link
               href="/d/orders"
-              className="flex-1 sm:flex-none text-center px-4 py-2 bg-[#17307A] hover:bg-[#17307A]/90 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors"
+              className="flex-1 md:flex-none text-center px-4 py-2 bg-[#17307A] hover:bg-[#17307A]/90 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors whitespace-nowrap"
             >
               {t('viewInOrders')}
             </Link>
@@ -395,7 +405,7 @@ export default function PhoneOrderEntry({ shops, brands = [], products }: Props)
                   },
                 ]);
               }}
-              className="flex-1 sm:flex-none text-center px-3.5 py-2 border border-slate-300 hover:bg-white bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl transition-colors"
+              className="flex-1 md:flex-none text-center px-3.5 py-2 border border-slate-300 hover:bg-white bg-white text-slate-700 font-semibold text-xs rounded-xl transition-colors whitespace-nowrap shadow-2xs"
             >
               + {t('bookAnother')}
             </button>
@@ -671,52 +681,80 @@ export default function PhoneOrderEntry({ shops, brands = [], products }: Props)
             </div>
           )}
 
-          <div className="p-4 bg-slate-50 rounded-xl space-y-2 text-xs">
-            <div className="flex justify-between text-slate-600">
-              <span>{t('subtotal')}</span>
-              <span className="font-semibold">
-                {pricingData ? formatPaise(pricingData.subtotalPaise) : '—'}
-              </span>
-            </div>
-            {pricingData?.discountPaise > 0 && (
-              <div className="flex justify-between text-emerald-600 font-semibold">
-                <span>{t('discount')}</span>
-                <span>- {formatPaise(pricingData.discountPaise)}</span>
+          {/* Subtotal & Net Total Calculation */}
+          {(() => {
+            const effectiveSubtotalPaise =
+              pricingData?.subtotalPaise !== undefined
+                ? pricingData.subtotalPaise
+                : clientEstimatedSubtotalPaise;
+            const effectiveTotalPaise =
+              pricingData?.totalPaise !== undefined
+                ? pricingData.totalPaise
+                : clientEstimatedSubtotalPaise;
+            const hasAmount = effectiveTotalPaise > 0;
+
+            return (
+              <div className="space-y-3">
+                <div className="p-4 bg-slate-50 rounded-xl space-y-2 text-xs">
+                  <div className="flex justify-between text-slate-600">
+                    <span>{t('subtotal')}</span>
+                    <span className="font-semibold text-slate-800">
+                      {hasAmount ? formatPaise(effectiveSubtotalPaise) : '—'}
+                    </span>
+                  </div>
+                  {pricingData?.discountPaise > 0 && (
+                    <div className="flex justify-between text-emerald-600 font-semibold">
+                      <span>{t('discount')}</span>
+                      <span>- {formatPaise(pricingData.discountPaise)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between pt-2 border-t border-slate-200 text-base font-bold text-slate-900">
+                    <span>{t('netTotal')}</span>
+                    <span className="text-[#17307A]">
+                      {hasAmount ? formatPaise(effectiveTotalPaise) : '—'}
+                    </span>
+                  </div>
+                </div>
+
+                {!selectedShopId && (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>
+                      {language === 'hi'
+                        ? 'कृपया ऑर्डर बुक करने के लिए ऊपर से दुकानदार चुनें।'
+                        : 'Please select a retailer shop in Step 1 above to book order.'}
+                    </span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">
+                    Order Notes / Verbal Instructions (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="e.g. Deliver before 2 PM, shopkeeper requested cash on delivery..."
+                    className="w-full text-xs border border-slate-300 rounded-xl px-3.5 py-2.5 outline-none focus:border-[#17307A]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting || !selectedShopId || selectedShop?.hold_flag || isCalculatingPricing}
+                  className="w-full py-3 rounded-xl bg-[#F58220] hover:bg-[#F58220]/90 text-white font-bold text-sm shadow-sm transition-all disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <PhoneCall className="w-4 h-4" />
+                  <span>
+                    {isSubmitting
+                      ? (language === 'hi' ? 'ऑर्डर दर्ज हो रहा है...' : 'Booking Order...')
+                      : `${t('confirmAndBook')} (${hasAmount ? formatPaise(effectiveTotalPaise) : '—'})`}
+                  </span>
+                </button>
               </div>
-            )}
-            <div className="flex justify-between pt-2 border-t border-slate-200 text-base font-bold text-slate-900">
-              <span>{t('netTotal')}</span>
-              <span className="text-[#17307A]">
-                {pricingData ? formatPaise(pricingData.totalPaise) : '—'}
-              </span>
-            </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-slate-600 block mb-1">
-              Order Notes / Verbal Instructions (Optional)
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Deliver before 2 PM, shopkeeper requested cash on delivery..."
-              className="w-full text-xs border border-slate-300 rounded-xl px-3.5 py-2.5 outline-none focus:border-[#17307A]"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={isSubmitting || selectedShop?.hold_flag || isCalculatingPricing}
-            className="w-full py-3 rounded-xl bg-[#F58220] hover:bg-[#F58220]/90 text-white font-bold text-sm shadow-sm transition-all disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
-          >
-            <PhoneCall className="w-4 h-4" />
-            <span>
-              {isSubmitting
-                ? 'Booking Order...'
-                : `${t('confirmAndBook')} (${pricingData ? formatPaise(pricingData.totalPaise) : '—'})`}
-            </span>
-          </button>
+            );
+          })()}
         </div>
       </form>
     </div>

@@ -19,6 +19,11 @@ import {
   IndianRupee,
   FileText,
   Truck,
+  X,
+  MessageCircle,
+  XCircle,
+  ArrowRight,
+  ExternalLink,
 } from 'lucide-react';
 import { formatPaise } from '@/lib/money';
 import { useTranslation } from '@/lib/i18n/context';
@@ -38,6 +43,7 @@ export interface AreaBreakdownItem {
   aovPaise: number;
   topShops: { id: string; name: string; owner: string; spendPaise: number; orderCount: number }[];
   bottomShops: { id: string; name: string; owner: string; spendPaise: number; orderCount: number }[];
+  allShops?: { id: string; name: string; owner: string; phone: string; spendPaise: number; orderCount: number; isCovered: boolean }[];
 }
 
 export interface WeekdayComparisonItem {
@@ -82,6 +88,11 @@ export default function AnalyticsView({ initialData }: Props) {
   const [selectedAreaId, setSelectedAreaId] = useState<string>('ALL');
   const [loading, setLoading] = useState(false);
   const [expandedAreaId, setExpandedAreaId] = useState<string | null>(null);
+  const [activeModal, setActiveModal] = useState<
+    'TOTAL_REVENUE' | 'TOTAL_ORDERS' | 'AVG_ORDER_VALUE' | 'ACTIVE_VS_QUIET' | 'ROUTE_COVERAGE' | null
+  >(null);
+  const [routeCoverageTab, setRouteCoverageTab] = useState<'ALL' | 'MISSED' | 'COVERED'>('ALL');
+  const [quietShopsFilter, setQuietShopsFilter] = useState<'ALL' | 'ACTIVE' | 'QUIET'>('ALL');
 
   // Re-fetch analytics when range or area changes
   const fetchAnalytics = async (newRange: string, newAreaId: string) => {
@@ -121,6 +132,65 @@ export default function AnalyticsView({ initialData }: Props) {
 
   const handleExportCsv = () => {
     window.location.href = `/api/distributor/analytics/export?range=${range}&areaId=${selectedAreaId}`;
+  };
+
+  const handleExportRouteCoverageCsv = () => {
+    const headers = [
+      'Market Area',
+      'Route Group',
+      'Cutoff Time',
+      'Shop Name',
+      'Owner Name',
+      'Phone',
+      'Coverage Status',
+      'Orders Count',
+      'Total Spend (INR)',
+    ];
+    const rows: string[][] = [];
+
+    data.areaBreakdowns.forEach((area) => {
+      const shops = area.allShops || [];
+      if (shops.length === 0) {
+        rows.push([
+          `"${area.name.replace(/"/g, '""')}"`,
+          `"${area.routeGroupName.replace(/"/g, '""')}"`,
+          `"${area.cutoffTime}"`,
+          '"No shops registered"',
+          '""',
+          '""',
+          `"${area.coveragePercent}% Route Coverage"`,
+          `${area.ordersCount}`,
+          `${(area.revenuePaise / 100).toFixed(2)}`,
+        ]);
+      } else {
+        shops.forEach((shop) => {
+          rows.push([
+            `"${area.name.replace(/"/g, '""')}"`,
+            `"${area.routeGroupName.replace(/"/g, '""')}"`,
+            `"${area.cutoffTime}"`,
+            `"${shop.name.replace(/"/g, '""')}"`,
+            `"${shop.owner.replace(/"/g, '""')}"`,
+            `"${shop.phone || ''}"`,
+            shop.isCovered ? '"Covered (Ordered)"' : '"Missed (No Order)"',
+            `${shop.orderCount}`,
+            `${(shop.spendPaise / 100).toFixed(2)}`,
+          ]);
+        });
+      }
+    });
+
+    const csvContent =
+      '\uFEFF' +
+      [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `route-coverage-report-${range}-${selectedAreaId}-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -193,10 +263,14 @@ export default function AnalyticsView({ initialData }: Props) {
         </div>
       </div>
 
-      {/* 2. Pulse Summary KPI Cards (Differentiated visual identity) */}
+      {/* 2. Pulse Summary KPI Cards (Interactive Drilldown Triggers) */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3.5">
         {/* Total Revenue - Navy financial hero */}
-        <div className="bg-gradient-to-br from-blue-50/70 via-white to-blue-50/30 border border-blue-200/80 rounded-2xl p-2.5 sm:p-4 space-y-1 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setActiveModal('TOTAL_REVENUE')}
+          className="w-full text-left bg-gradient-to-br from-blue-50/70 via-white to-blue-50/30 border border-blue-200/80 rounded-2xl p-2.5 sm:p-4 space-y-1 shadow-2xs hover:border-[#17307A] hover:shadow-sm transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#17307A]"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold text-[#17307A] uppercase tracking-wider truncate">
               {language === 'hi' ? 'कुल बिक्री राजस्व' : 'Total Revenue'}
@@ -210,10 +284,18 @@ export default function AnalyticsView({ initialData }: Props) {
             <CheckCircle2 className="w-3 h-3 shrink-0 text-emerald-600" />
             <span>{language === 'hi' ? 'स्वीकृत व पूर्ण ऑर्डर' : 'Valid Confirmed'}</span>
           </div>
-        </div>
+          <div className="flex items-center justify-between pt-1 border-t border-blue-100/60 text-[9px] sm:text-[10px] text-[#17307A] font-semibold">
+            <span>{language === 'hi' ? 'विवरण देखें' : 'View details'}</span>
+            <ArrowRight className="w-2.5 h-2.5" />
+          </div>
+        </button>
 
         {/* Total Orders - Slate volume card */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-2.5 sm:p-4 space-y-1 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setActiveModal('TOTAL_ORDERS')}
+          className="w-full text-left bg-white border border-slate-200 rounded-2xl p-2.5 sm:p-4 space-y-1 shadow-2xs hover:border-slate-400 hover:shadow-sm transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-400"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">
               {language === 'hi' ? 'कुल ऑर्डर' : 'Total Orders'}
@@ -226,10 +308,18 @@ export default function AnalyticsView({ initialData }: Props) {
           <div className="text-[9px] sm:text-[10px] text-slate-500 truncate">
             {language === 'hi' ? 'रद्द ऑर्डर छोड़कर' : 'Excluding cancelled'}
           </div>
-        </div>
+          <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[9px] sm:text-[10px] text-slate-500 font-semibold">
+            <span>{language === 'hi' ? 'विवरण देखें' : 'View details'}</span>
+            <ArrowRight className="w-2.5 h-2.5" />
+          </div>
+        </button>
 
         {/* AOV - Warm Amber/Orange efficiency card */}
-        <div className="bg-gradient-to-br from-orange-50/70 via-white to-orange-50/20 border border-orange-200/80 rounded-2xl p-2.5 sm:p-4 space-y-1 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setActiveModal('AVG_ORDER_VALUE')}
+          className="w-full text-left bg-gradient-to-br from-orange-50/70 via-white to-orange-50/20 border border-orange-200/80 rounded-2xl p-2.5 sm:p-4 space-y-1 shadow-2xs hover:border-orange-400 hover:shadow-sm transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-orange-400"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold text-orange-800 uppercase tracking-wider truncate">
               {language === 'hi' ? 'औसत ऑर्डर मूल्य' : 'Avg Order Value'}
@@ -242,10 +332,18 @@ export default function AnalyticsView({ initialData }: Props) {
           <div className="text-[9px] sm:text-[10px] text-slate-500 truncate">
             {language === 'hi' ? 'प्रति सक्रिय ऑर्डर' : 'Per active order'}
           </div>
-        </div>
+          <div className="flex items-center justify-between pt-1 border-t border-orange-100/60 text-[9px] sm:text-[10px] text-orange-700 font-semibold">
+            <span>{language === 'hi' ? 'विवरण देखें' : 'View details'}</span>
+            <ArrowRight className="w-2.5 h-2.5" />
+          </div>
+        </button>
 
         {/* Active vs Quiet Shops - Purple engagement card */}
-        <div className="bg-gradient-to-br from-purple-50/60 via-white to-purple-50/20 border border-purple-200/70 rounded-2xl p-2.5 sm:p-4 space-y-1 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setActiveModal('ACTIVE_VS_QUIET')}
+          className="w-full text-left bg-gradient-to-br from-purple-50/60 via-white to-purple-50/20 border border-purple-200/70 rounded-2xl p-2.5 sm:p-4 space-y-1 shadow-2xs hover:border-purple-400 hover:shadow-sm transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-purple-400"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold text-purple-800 uppercase tracking-wider truncate">
               {language === 'hi' ? 'सक्रिय बनाम शांत' : 'Active vs Quiet'}
@@ -259,10 +357,18 @@ export default function AnalyticsView({ initialData }: Props) {
           <div className="text-[9px] sm:text-[10px] text-purple-700 truncate font-medium">
             {data.summary.quietShopsCount} {language === 'hi' ? 'शांत दुकानें' : 'quiet shops'}
           </div>
-        </div>
+          <div className="flex items-center justify-between pt-1 border-t border-purple-100/60 text-[9px] sm:text-[10px] text-purple-700 font-semibold">
+            <span>{language === 'hi' ? 'विवरण देखें' : 'View details'}</span>
+            <ArrowRight className="w-2.5 h-2.5" />
+          </div>
+        </button>
 
         {/* Route Coverage - Indigo progress banner */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-2.5 sm:p-4 space-y-1 shadow-2xs col-span-2 lg:col-span-1">
+        <button
+          type="button"
+          onClick={() => setActiveModal('ROUTE_COVERAGE')}
+          className="w-full text-left bg-white border border-slate-200 rounded-2xl p-2.5 sm:p-4 space-y-1 shadow-2xs col-span-2 lg:col-span-1 hover:border-indigo-400 hover:shadow-sm transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">
               {language === 'hi' ? 'कुल रूट कवरेज' : 'Route Coverage'}
@@ -278,12 +384,16 @@ export default function AnalyticsView({ initialData }: Props) {
               style={{ width: `${Math.min(100, data.summary.overallCoveragePercent)}%` }}
             />
           </div>
-          <div className="text-[9px] sm:text-[10px] text-slate-500 font-medium leading-tight mt-1">
+          <div className="text-[9px] sm:text-[10px] text-slate-500 font-medium leading-tight mt-1 truncate">
             {language === 'hi'
-              ? 'ऑर्डर देने वाली दुकानें / रूट की सक्रिय दुकानें (रद्द छोड़कर)'
-              : 'Ordered shops in cycle / Active shops on route (excl. cancelled)'}
+              ? 'ऑर्डर देने वाली दुकानें / रूट की सक्रिय दुकानें'
+              : 'Ordered shops / Active shops on route'}
           </div>
-        </div>
+          <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[9px] sm:text-[10px] text-indigo-700 font-semibold">
+            <span>{language === 'hi' ? 'कवरेज रिपोर्ट व विवरण' : 'Coverage report & details'}</span>
+            <ArrowRight className="w-2.5 h-2.5" />
+          </div>
+        </button>
       </div>
 
       {/* 3. Weekday Comparison & Brand Mix Grid */}
@@ -342,7 +452,11 @@ export default function AnalyticsView({ initialData }: Props) {
                 const isHighVolume = w.ordersCount > 0 && w.ordersCount === maxWeekdayOrders;
 
                 return (
-                  <g key={w.day}>
+                  <g
+                    key={w.day}
+                    onClick={() => setActiveModal('TOTAL_ORDERS')}
+                    className="cursor-pointer group"
+                  >
                     {/* Bar Rectangle */}
                     <rect
                       x={x}
@@ -351,7 +465,7 @@ export default function AnalyticsView({ initialData }: Props) {
                       height={barHeight}
                       rx="4"
                       fill={isHighVolume ? '#F58220' : '#17307A'}
-                      className="transition-all hover:opacity-85 cursor-pointer"
+                      className="transition-all group-hover:opacity-85"
                     />
 
                     {/* Exact Value text above bar */}
@@ -640,6 +754,623 @@ export default function AnalyticsView({ initialData }: Props) {
           </table>
         </div>
       </div>
+
+      {/* 5. Interactive Drilldown Slide-Over Drawer Modal */}
+      {activeModal && (
+        <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs flex justify-end">
+          <div
+            className="fixed inset-0"
+            onClick={() => setActiveModal(null)}
+            aria-hidden="true"
+          />
+
+          <div className="relative w-full max-w-2xl bg-white shadow-2xl h-full flex flex-col z-10 animate-in slide-in-from-right duration-200">
+            {/* Drawer Header */}
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/60">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                  {activeModal === 'TOTAL_REVENUE' && (
+                    <>
+                      <IndianRupee className="w-5 h-5 text-[#17307A]" />
+                      <span>{language === 'hi' ? 'कुल बिक्री राजस्व विवरण' : 'Total Revenue Breakdown'}</span>
+                    </>
+                  )}
+                  {activeModal === 'TOTAL_ORDERS' && (
+                    <>
+                      <FileText className="w-5 h-5 text-slate-700" />
+                      <span>{language === 'hi' ? 'कुल ऑर्डर विवरण' : 'Total Orders Breakdown'}</span>
+                    </>
+                  )}
+                  {activeModal === 'AVG_ORDER_VALUE' && (
+                    <>
+                      <TrendingUp className="w-5 h-5 text-orange-600" />
+                      <span>{language === 'hi' ? 'औसत ऑर्डर मूल्य विवरण' : 'Average Order Value Breakdown'}</span>
+                    </>
+                  )}
+                  {activeModal === 'ACTIVE_VS_QUIET' && (
+                    <>
+                      <Store className="w-5 h-5 text-purple-700" />
+                      <span>{language === 'hi' ? 'सक्रिय एवं शांत दुकानें' : 'Active vs Quiet Retailers'}</span>
+                    </>
+                  )}
+                  {activeModal === 'ROUTE_COVERAGE' && (
+                    <>
+                      <Truck className="w-5 h-5 text-indigo-700" />
+                      <span>{language === 'hi' ? 'रूट कवरेज एवं छूटी हुई दुकानें' : 'Route Coverage & Missed Retailers'}</span>
+                    </>
+                  )}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {range === '7D'
+                    ? language === 'hi' ? '7 दिवस' : '7 Days'
+                    : range === '30D'
+                    ? language === 'hi' ? '30 दिवस' : '30 Days'
+                    : range === '8W'
+                    ? language === 'hi' ? '8 सप्ताह' : '8 Weeks'
+                    : language === 'hi' ? 'सम्पूर्ण' : 'All Time'}{' '}
+                  •{' '}
+                  {selectedAreaId === 'ALL'
+                    ? language === 'hi' ? 'सभी बाज़ार क्षेत्र' : 'All Market Areas'
+                    : data.areaBreakdowns.find((a) => a.id === selectedAreaId)?.name || ''}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                aria-label="Close details"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Drawer Body with dynamic content */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+              {/* --- ROUTE COVERAGE MODAL --- */}
+              {activeModal === 'ROUTE_COVERAGE' && (
+                <div className="space-y-5">
+                  {/* Summary Metric Cards */}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-xl p-3 text-center">
+                      <span className="text-[10px] sm:text-[11px] font-bold text-indigo-900 uppercase block">
+                        {language === 'hi' ? 'कुल रूट कवरेज' : 'Route Coverage'}
+                      </span>
+                      <span className="text-xl font-black text-indigo-700 mt-0.5 block">
+                        {data.summary.overallCoveragePercent}%
+                      </span>
+                    </div>
+
+                    <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-3 text-center">
+                      <span className="text-[10px] sm:text-[11px] font-bold text-emerald-900 uppercase block">
+                        {language === 'hi' ? 'कवर की गई दुकानें' : 'Covered Shops'}
+                      </span>
+                      <span className="text-xl font-black text-emerald-700 mt-0.5 block">
+                        {data.summary.activeShopsCount}
+                      </span>
+                    </div>
+
+                    <div className="bg-rose-50/70 border border-rose-200/80 rounded-xl p-3 text-center">
+                      <span className="text-[10px] sm:text-[11px] font-bold text-rose-900 uppercase block">
+                        {language === 'hi' ? 'छूटी हुई दुकानें' : 'Missed Shops'}
+                      </span>
+                      <span className="text-xl font-black text-rose-700 mt-0.5 block">
+                        {data.summary.quietShopsCount}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Primary Action: Export Route Coverage Report CSV */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div className="text-center sm:text-left">
+                      <h4 className="text-xs font-bold text-slate-800">
+                        {language === 'hi' ? 'रूट कवरेज रिपोर्ट एवं डेटा' : 'Route Coverage Audit Report'}
+                      </h4>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {language === 'hi'
+                          ? 'सभी क्षेत्रों व दुकानों की कवरेज स्थिति का पूरा विवरण'
+                          : 'Complete list of ordered and missed retailers per route group'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleExportRouteCoverageCsv}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#17307A] hover:bg-[#12245E] text-white text-xs font-bold shadow-2xs transition-colors shrink-0 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{language === 'hi' ? 'रूट कवरेज रिपोर्ट डाउनलोड' : 'Export Route Coverage Report (CSV)'}</span>
+                    </button>
+                  </div>
+
+                  {/* Filter Pills */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setRouteCoverageTab('ALL')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        routeCoverageTab === 'ALL'
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {language === 'hi' ? 'सभी दुकानें' : 'All Shops'} ({data.summary.totalShopsCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRouteCoverageTab('MISSED')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        routeCoverageTab === 'MISSED'
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                      }`}
+                    >
+                      {language === 'hi' ? 'छूटी हुई दुकानें' : 'Missed Shops'} ({data.summary.quietShopsCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRouteCoverageTab('COVERED')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        routeCoverageTab === 'COVERED'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {language === 'hi' ? 'कवर की गई दुकानें' : 'Covered Shops'} ({data.summary.activeShopsCount})
+                    </button>
+                  </div>
+
+                  {/* Grouped Area by Area Coverage List */}
+                  <div className="space-y-4">
+                    {data.areaBreakdowns.map((area) => {
+                      const allShopsInArea = area.allShops || [];
+                      const filteredShops = allShopsInArea.filter((shop) => {
+                        if (routeCoverageTab === 'MISSED') return !shop.isCovered;
+                        if (routeCoverageTab === 'COVERED') return shop.isCovered;
+                        return true;
+                      });
+
+                      if (filteredShops.length === 0 && routeCoverageTab !== 'ALL') {
+                        return null;
+                      }
+
+                      return (
+                        <div
+                          key={area.id}
+                          className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs"
+                        >
+                          <div className="bg-slate-50/80 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                            <div>
+                              <span className="font-bold text-xs text-slate-900 block">{area.name}</span>
+                              <span className="text-[10px] text-slate-500 block">
+                                {area.routeGroupName} • {language === 'hi' ? 'कट-ऑफ' : 'Cut-off'} {area.cutoffTime}
+                              </span>
+                            </div>
+                            <div className="text-right">
+                              <span className="font-black text-xs text-indigo-700 block">
+                                {area.coveragePercent}%
+                              </span>
+                              <span className="text-[10px] text-slate-400 block">
+                                {area.activeShops} / {area.totalShops} {language === 'hi' ? 'दुकानें' : 'shops'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="divide-y divide-slate-100">
+                            {filteredShops.length === 0 ? (
+                              <div className="p-3 text-center text-xs text-slate-400">
+                                {language === 'hi' ? 'इस श्रेणी में कोई दुकान नहीं' : 'No shops in this view'}
+                              </div>
+                            ) : (
+                              filteredShops.map((shop) => (
+                                <div
+                                  key={shop.id}
+                                  className="p-3 flex items-center justify-between gap-2 hover:bg-slate-50/60 transition-colors"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5">
+                                      {shop.isCovered ? (
+                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                      ) : (
+                                        <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                                      )}
+                                      <span className="font-bold text-xs text-slate-900 truncate">
+                                        {shop.name}
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5 truncate pl-5">
+                                      {shop.owner} • {shop.phone || ''}
+                                    </div>
+                                  </div>
+
+                                  <div className="text-right shrink-0 flex items-center gap-2">
+                                    {shop.isCovered ? (
+                                      <div>
+                                        <span className="font-bold text-xs text-[#17307A] block">
+                                          {formatPaise(shop.spendPaise)}
+                                        </span>
+                                        <span className="text-[10px] text-emerald-700 font-semibold block">
+                                          {shop.orderCount} {language === 'hi' ? 'ऑर्डर' : 'orders'}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-100">
+                                          {language === 'hi' ? 'कोई ऑर्डर नहीं' : 'No Order'}
+                                        </span>
+                                        {shop.phone && (
+                                          <a
+                                            href={`https://wa.me/91${shop.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                                              language === 'hi'
+                                                ? `नमस्ते ${shop.owner} जी, ${area.routeGroupName} रूट की डिलीवरी के लिए आपका ऑर्डर प्रतीक्षित है। कृपया अपना ऑर्डर बुक करवाएं।`
+                                                : `Hello ${shop.owner}, order dispatch for ${area.routeGroupName} route is scheduled soon. Please place your order.`
+                                            )}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg hover:bg-emerald-100 transition-colors"
+                                          >
+                                            <MessageCircle className="w-3 h-3 text-emerald-600" />
+                                            <span className="hidden sm:inline">
+                                              {language === 'hi' ? 'व्हाट्सएप संदेश भेजें' : 'WhatsApp'}
+                                            </span>
+                                          </a>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* --- TOTAL REVENUE MODAL --- */}
+              {activeModal === 'TOTAL_REVENUE' && (
+                <div className="space-y-5">
+                  <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl p-4 text-center">
+                    <span className="text-xs font-bold text-blue-900 uppercase block">
+                      {language === 'hi' ? 'कुल बिक्री राजस्व' : 'Total Revenue'}
+                    </span>
+                    <span className="text-2xl font-black text-[#17307A] mt-1 block">
+                      {formatPaise(data.summary.totalRevenuePaise)}
+                    </span>
+                    <span className="text-xs text-slate-500 mt-0.5 block">
+                      {data.summary.totalOrders} {language === 'hi' ? 'कुल स्वीकृत ऑर्डर' : 'total confirmed orders'}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">
+                      {language === 'hi' ? 'बाज़ार क्षेत्र अनुसार राजस्व' : 'Revenue by Market Area'}
+                    </h4>
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">
+                      {data.areaBreakdowns.map((area) => {
+                        const pct =
+                          data.summary.totalRevenuePaise > 0
+                            ? Math.round((area.revenuePaise / data.summary.totalRevenuePaise) * 100)
+                            : 0;
+                        return (
+                          <div key={area.id} className="p-3 flex items-center justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <span className="font-bold text-xs text-slate-900 block truncate">{area.name}</span>
+                              <span className="text-[10px] text-slate-500 block truncate">
+                                {area.ordersCount} {language === 'hi' ? 'ऑर्डर' : 'orders'} • {area.routeGroupName}
+                              </span>
+                              <div className="w-full bg-slate-100 rounded-full h-1 mt-1 overflow-hidden">
+                                <div className="bg-[#17307A] h-full rounded-full" style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <span className="font-black text-xs text-[#17307A] block">
+                                {formatPaise(area.revenuePaise)}
+                              </span>
+                              <span className="text-[10px] font-bold text-slate-500 block">{pct}%</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">
+                      {language === 'hi' ? 'ब्रांड बिक्री हिस्सेदारी' : 'Brand Turnover Distribution'}
+                    </h4>
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">
+                      {data.brandMix.map((brand) => (
+                        <div key={brand.id} className="p-3 flex items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <span className="font-bold text-xs text-slate-900 block truncate">{brand.name}</span>
+                            <div className="w-full bg-slate-100 rounded-full h-1 mt-1 overflow-hidden">
+                              <div
+                                className="bg-[#F58220] h-full rounded-full"
+                                style={{ width: `${brand.percentage}%` }}
+                              />
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="font-black text-xs text-[#17307A] block">
+                              {formatPaise(brand.revenuePaise)}
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-500 block">
+                              {brand.percentage}%
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* --- TOTAL ORDERS MODAL --- */}
+              {activeModal === 'TOTAL_ORDERS' && (
+                <div className="space-y-5">
+                  <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 text-center">
+                    <span className="text-xs font-bold text-slate-600 uppercase block">
+                      {language === 'hi' ? 'कुल ऑर्डर' : 'Total Orders'}
+                    </span>
+                    <span className="text-2xl font-black text-slate-900 mt-1 block">
+                      {data.summary.totalOrders}
+                    </span>
+                    <span className="text-xs text-slate-500 mt-0.5 block">
+                      {language === 'hi' ? 'रद्द ऑर्डर छोड़कर' : 'Excluding cancelled orders'}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">
+                      {language === 'hi' ? 'दिन अनुसार ऑर्डर विवरण' : 'Weekday Orders Breakdown'}
+                    </h4>
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">
+                      {data.weekdayComparison.map((w) => (
+                        <div key={w.day} className="p-3 flex items-center justify-between">
+                          <div>
+                            <span className="font-bold text-xs text-slate-900 block">
+                              {language === 'hi' ? w.nameHi : w.name}
+                            </span>
+                            <span className="text-[10px] text-slate-400 block">
+                              {formatPaise(w.revenuePaise)}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="font-black text-xs text-slate-900 block">
+                              {w.ordersCount} {language === 'hi' ? 'ऑर्डर' : 'orders'}
+                            </span>
+                            <span className="text-[10px] text-slate-400 block">
+                              {data.summary.totalOrders > 0
+                                ? Math.round((w.ordersCount / data.summary.totalOrders) * 100)
+                                : 0}
+                              %
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">
+                      {language === 'hi' ? 'क्षेत्र अनुसार ऑर्डर' : 'Orders by Market Area'}
+                    </h4>
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">
+                      {data.areaBreakdowns.map((area) => (
+                        <div key={area.id} className="p-3 flex items-center justify-between">
+                          <div>
+                            <span className="font-bold text-xs text-slate-900 block">{area.name}</span>
+                            <span className="text-[10px] text-slate-400 block">{area.routeGroupName}</span>
+                          </div>
+                          <div className="text-right">
+                            <span className="font-black text-xs text-[#17307A] block">
+                              {area.ordersCount} {language === 'hi' ? 'ऑर्डर' : 'orders'}
+                            </span>
+                            <span className="text-[10px] text-slate-400 block">
+                              {language === 'hi' ? 'औसत' : 'AOV'}: {formatPaise(area.aovPaise)}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* --- AVG ORDER VALUE MODAL --- */}
+              {activeModal === 'AVG_ORDER_VALUE' && (
+                <div className="space-y-5">
+                  <div className="bg-orange-50/70 border border-orange-200/80 rounded-xl p-4 text-center">
+                    <span className="text-xs font-bold text-orange-900 uppercase block">
+                      {language === 'hi' ? 'समग्र औसत ऑर्डर मूल्य' : 'Average Order Value'}
+                    </span>
+                    <span className="text-2xl font-black text-[#F58220] mt-1 block">
+                      {formatPaise(data.summary.averageOrderValuePaise)}
+                    </span>
+                    <span className="text-xs text-slate-500 mt-0.5 block">
+                      {language === 'hi' ? 'प्रति सक्रिय ऑर्डर' : 'Per confirmed active order'}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">
+                      {language === 'hi' ? 'क्षेत्र अनुसार औसत ऑर्डर मूल्य' : 'AOV by Market Area'}
+                    </h4>
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">
+                      {data.areaBreakdowns.map((area) => {
+                        const diffPaise = area.aovPaise - data.summary.averageOrderValuePaise;
+                        const isAboveAvg = diffPaise >= 0;
+                        return (
+                          <div key={area.id} className="p-3 flex items-center justify-between">
+                            <div>
+                              <span className="font-bold text-xs text-slate-900 block">{area.name}</span>
+                              <span className="text-[10px] text-slate-500 block">
+                                {area.ordersCount} {language === 'hi' ? 'ऑर्डर' : 'orders'} • {formatPaise(area.revenuePaise)}
+                              </span>
+                            </div>
+                            <div className="text-right">
+                              <span className="font-black text-xs text-[#F58220] block">
+                                {formatPaise(area.aovPaise)}
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold block ${
+                                  isAboveAvg ? 'text-emerald-700' : 'text-slate-500'
+                                }`}
+                              >
+                                {isAboveAvg ? '+' : ''}
+                                {formatPaise(diffPaise)}{' '}
+                                {language === 'hi' ? 'औसत से' : 'vs avg'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* --- ACTIVE VS QUIET SHOPS MODAL --- */}
+              {activeModal === 'ACTIVE_VS_QUIET' && (
+                <div className="space-y-5">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="bg-purple-50/70 border border-purple-200/80 rounded-xl p-3 text-center">
+                      <span className="text-[10px] sm:text-[11px] font-bold text-purple-900 uppercase block">
+                        {language === 'hi' ? 'सक्रिय दुकानें' : 'Active Retailers'}
+                      </span>
+                      <span className="text-xl font-black text-purple-700 mt-0.5 block">
+                        {data.summary.activeShopsCount}
+                      </span>
+                    </div>
+
+                    <div className="bg-slate-100 border border-slate-200 rounded-xl p-3 text-center">
+                      <span className="text-[10px] sm:text-[11px] font-bold text-slate-600 uppercase block">
+                        {language === 'hi' ? 'शांत दुकानें' : 'Quiet Retailers'}
+                      </span>
+                      <span className="text-xl font-black text-slate-800 mt-0.5 block">
+                        {data.summary.quietShopsCount}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Filter Pills */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setQuietShopsFilter('ALL')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        quietShopsFilter === 'ALL'
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {language === 'hi' ? 'सभी दुकानें' : 'All Shops'} ({data.summary.totalShopsCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQuietShopsFilter('QUIET')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        quietShopsFilter === 'QUIET'
+                          ? 'bg-purple-700 text-white'
+                          : 'bg-purple-50 text-purple-700 hover:bg-purple-100'
+                      }`}
+                    >
+                      {language === 'hi' ? 'शांत दुकानें' : 'Quiet Retailers'} ({data.summary.quietShopsCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQuietShopsFilter('ACTIVE')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        quietShopsFilter === 'ACTIVE'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {language === 'hi' ? 'सक्रिय दुकानें' : 'Active Retailers'} ({data.summary.activeShopsCount})
+                    </button>
+                  </div>
+
+                  {/* Shops list */}
+                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">
+                    {data.areaBreakdowns
+                      .flatMap((a) =>
+                        (a.allShops || []).map((s) => ({
+                          ...s,
+                          areaName: a.name,
+                          routeGroupName: a.routeGroupName,
+                        }))
+                      )
+                      .filter((shop) => {
+                        if (quietShopsFilter === 'QUIET') return !shop.isCovered;
+                        if (quietShopsFilter === 'ACTIVE') return shop.isCovered;
+                        return true;
+                      })
+                      .map((shop) => (
+                        <div key={shop.id} className="p-3 flex items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              {shop.isCovered ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              ) : (
+                                <AlertCircle className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                              )}
+                              <span className="font-bold text-xs text-slate-900 truncate">{shop.name}</span>
+                            </div>
+                            <span className="text-[11px] text-slate-500 block truncate pl-5">
+                              {shop.owner} • {shop.areaName}
+                            </span>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            {shop.isCovered ? (
+                              <div>
+                                <span className="font-bold text-xs text-[#17307A] block">
+                                  {formatPaise(shop.spendPaise)}
+                                </span>
+                                <span className="text-[10px] text-slate-400 block">
+                                  {shop.orderCount} {language === 'hi' ? 'ऑर्डर' : 'orders'}
+                                </span>
+                              </div>
+                            ) : (
+                              shop.phone && (
+                                <a
+                                  href={`https://wa.me/91${shop.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                                    language === 'hi'
+                                      ? `नमस्ते ${shop.owner} जी, आपके क्षेत्र की डिलीवरी गाड़ी के लिए नया ऑर्डर दर्ज करवाएं।`
+                                      : `Hello ${shop.owner}, please place your stock replenishment order.`
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-1 rounded-lg hover:bg-purple-100 transition-colors"
+                                >
+                                  <MessageCircle className="w-3 h-3 text-purple-600" />
+                                  <span>{language === 'hi' ? 'व्हाट्सएप संदेश भेजें' : 'WhatsApp'}</span>
+                                </a>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Drawer Footer */}
+            <div className="p-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+              >
+                {language === 'hi' ? 'बंद करें' : 'Close'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

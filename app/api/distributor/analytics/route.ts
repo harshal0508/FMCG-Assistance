@@ -48,6 +48,7 @@ export async function GET(req: NextRequest) {
             id: true,
             name: true,
             owner_name: true,
+            phone: true,
             hold_flag: true,
           },
         },
@@ -111,9 +112,9 @@ export async function GET(req: NextRequest) {
       const areaCoverage = areaShops.length > 0 ? Math.round((areaActiveShops / areaShops.length) * 100) : 0;
 
       // Top & Bottom shops in this area
-      const shopSpendMap = new Map<string, { id: string; name: string; owner: string; spendPaise: number; orderCount: number }>();
+      const shopSpendMap = new Map<string, { id: string; name: string; owner: string; phone: string; spendPaise: number; orderCount: number }>();
       for (const s of areaShops) {
-        shopSpendMap.set(s.id, { id: s.id, name: s.name, owner: s.owner_name, spendPaise: 0, orderCount: 0 });
+        shopSpendMap.set(s.id, { id: s.id, name: s.name, owner: s.owner_name, phone: s.phone, spendPaise: 0, orderCount: 0 });
       }
       for (const o of areaOrders) {
         const item = shopSpendMap.get(o.shop_id);
@@ -126,6 +127,11 @@ export async function GET(req: NextRequest) {
       const sortedShops = Array.from(shopSpendMap.values()).sort((a, b) => b.spendPaise - a.spendPaise);
       const topShops = sortedShops.slice(0, 3).filter((s) => s.spendPaise > 0);
       const bottomShops = sortedShops.slice(-3).reverse().filter((s) => s.spendPaise === 0 || sortedShops.length > 3);
+
+      const allShops = sortedShops.map((s) => ({
+        ...s,
+        isCovered: s.orderCount > 0,
+      }));
 
       const routeGroup = area.route_areas[0]?.route_group;
       const schedule = routeGroup?.schedules[0];
@@ -145,6 +151,7 @@ export async function GET(req: NextRequest) {
         aovPaise: areaAov,
         topShops,
         bottomShops,
+        allShops,
       };
     });
 

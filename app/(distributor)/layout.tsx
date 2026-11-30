@@ -165,8 +165,17 @@ export default function DistributorLayout({
     setLanguage(language === 'en' ? 'hi' : 'en');
   };
 
+  const [isRetailerView, setIsRetailerView] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      setIsRetailerView(sp.get('view') === 'retailer' || sp.get('source') === 'retailer');
+    }
+  }, [pathname]);
+
   const isAuthPage = pathname === '/d/login' || pathname === '/d/join' || pathname?.startsWith('/d/onboard');
-  if (isAuthPage) {
+  if (isAuthPage || isRetailerView) {
     return <>{children}</>;
   }
 

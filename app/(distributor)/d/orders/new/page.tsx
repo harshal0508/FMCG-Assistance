@@ -1,10 +1,23 @@
+import { cookies } from 'next/headers';
+import { SESSION_COOKIE_NAME, validateServerSession } from '@/lib/services/session';
 import { prisma } from '@/lib/db/prisma';
 import PhoneOrderEntry from '@/components/distributor/phone-order-entry';
 
 export const dynamic = 'force-dynamic';
 
 export default async function NewPhoneOrderPage() {
-  const tenantId = 'tenant_shree_shyam_alwar';
+  const cookieStore = cookies();
+  const sessionToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const sessionData = sessionToken ? await validateServerSession(sessionToken) : null;
+
+  let tenantId = sessionData?.tenantId;
+  if (!tenantId) {
+    const defaultTenant = await prisma.tenant.findFirst({
+      where: { is_active: true },
+      select: { id: true },
+    });
+    tenantId = defaultTenant?.id || 'tenant_shree_shyam_alwar';
+  }
 
   const [shops, brands, products] = await Promise.all([
     prisma.shop.findMany({
@@ -70,6 +83,7 @@ export default async function NewPhoneOrderPage() {
         shops={shops as any}
         brands={brands as any}
         products={products as any}
+        tenantId={tenantId}
       />
     </div>
   );

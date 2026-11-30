@@ -18,7 +18,9 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   Calendar,
-  Receipt
+  Receipt,
+  Download,
+  Printer
 } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n/context';
 import { PinUnlockModal } from './pin-unlock-modal';
@@ -243,6 +245,52 @@ export function ShopLedgerView({ shopId }: { shopId: string }) {
     }
   };
 
+  const handleExportCsv = () => {
+    if (!shop || entries.length === 0) return;
+
+    const rows: string[] = [];
+    rows.push('--- SHOP CREDIT LEDGER STATEMENT ---');
+    rows.push(`Shop Name,"${shop.name}"`);
+    rows.push(`Shop Code,"${shop.shopNumber}"`);
+    rows.push(`Owner,"${shop.ownerName}"`);
+    rows.push(`Phone,"${shop.phone}"`);
+    rows.push(`Market Area,"${shop.area?.name || 'N/A'}"`);
+    rows.push(`Current Balance,"INR ${((summary?.currentDuePaise || 0) / 100).toFixed(2)}"`);
+    rows.push(`Credit Limit,"INR ${((summary?.creditLimitPaise || 0) / 100).toFixed(2)}"`);
+    rows.push(`Generated Date,"${new Date().toLocaleDateString('en-IN')}"`);
+    rows.push('');
+    rows.push('Date,Type,Description / Reference,Debit (+) INR,Credit (-) INR,Running Balance INR');
+
+    for (const e of entries) {
+      const isDebit = e.amountPaise > 0;
+      const isCredit = e.amountPaise < 0;
+      const debitStr = isDebit ? (e.amountPaise / 100).toFixed(2) : '-';
+      const creditStr = isCredit ? (Math.abs(e.amountPaise) / 100).toFixed(2) : '-';
+      const dateStr = new Date(e.createdAt).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+      const desc = (e.description || e.type).replace(/"/g, '""');
+      const runningStr = (e.runningBalancePaise / 100).toFixed(2);
+
+      rows.push(`"${dateStr}","${e.type}","${desc}",${debitStr},${creditStr},${runningStr}`);
+    }
+
+    const csvContent = '\uFEFF' + rows.join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Ledger-${shop.name.replace(/[^a-zA-Z0-9]/g, '_')}-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportPdf = () => {
+    window.print();
+  };
+
   if (loading) {
     return (
       <div className="p-12 text-center text-slate-500 text-sm">
@@ -263,7 +311,7 @@ export function ShopLedgerView({ shopId }: { shopId: string }) {
   return (
     <div className="space-y-6">
       {/* Top Navigation & Breadcrumb */}
-      <div className="flex items-center gap-3 text-xs text-slate-500">
+      <div className="flex items-center gap-3 text-xs text-slate-500 print:hidden">
         <Link href="/d/shops" className="hover:text-[#17307A] flex items-center gap-1 font-semibold">
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>{language === 'hi' ? 'सभी दुकानें' : 'All Shops'}</span>
@@ -319,7 +367,27 @@ export function ShopLedgerView({ shopId }: { shopId: string }) {
         </div>
 
         {/* Action Controls */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          {/* Export CSV Button */}
+          <button
+            onClick={handleExportCsv}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
+            title="Download CSV"
+          >
+            <Download className="w-4 h-4 text-[#17307A]" />
+            <span>{language === 'hi' ? 'सीएसवी डाउनलोड' : 'Export CSV'}</span>
+          </button>
+
+          {/* Export PDF Button */}
+          <button
+            onClick={handleExportPdf}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
+            title="Print / Save PDF"
+          >
+            <Printer className="w-4 h-4 text-slate-600" />
+            <span>{language === 'hi' ? 'पीडीएफ प्रिंट' : 'Export PDF'}</span>
+          </button>
+
           {/* Cash Payment Button */}
           <button
             onClick={() => {
@@ -509,9 +577,29 @@ export function ShopLedgerView({ shopId }: { shopId: string }) {
                 : 'Chronological append-only transactions with running balances computed from database truth.'}
             </p>
           </div>
-          <span className="text-xs font-semibold text-slate-500">
-            {entries.length} {language === 'hi' ? 'प्रविष्टियाँ' : 'Transactions'}
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-semibold text-slate-500">
+              {entries.length} {language === 'hi' ? 'प्रविष्टियाँ' : 'Transactions'}
+            </span>
+            <div className="hidden sm:flex items-center gap-1.5 print:hidden">
+              <button
+                onClick={handleExportCsv}
+                className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-[#17307A] text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                title="Download CSV"
+              >
+                <Download className="w-3 h-3 text-[#17307A]" />
+                <span>CSV</span>
+              </button>
+              <button
+                onClick={handleExportPdf}
+                className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-[#17307A] text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                title="Print or Save PDF"
+              >
+                <Printer className="w-3 h-3 text-slate-600" />
+                <span>PDF</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
