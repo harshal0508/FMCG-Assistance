@@ -528,14 +528,18 @@ export default function PhoneOrderEntry({ shops, brands = [], products, tenantId
           )}
         </div>
 
-        {/* Step 2: Add Items by Brand */}
+        {/* Step 2: Add Items & Book Order (Merged with Step 3) */}
         <div className="bg-white p-5 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <span className="w-6 h-6 rounded-lg bg-[#17307A] text-white text-xs flex items-center justify-center font-bold">
                 2
               </span>
-              <span>{t('orderItemsStep')}</span>
+              <span>
+                {language === 'hi'
+                  ? 'उत्पाद जोड़ें एवं ऑर्डर बुक करें'
+                  : 'Order Items & Confirm'}
+              </span>
             </h2>
             <button
               type="button"
@@ -661,100 +665,93 @@ export default function PhoneOrderEntry({ shops, brands = [], products, tenantId
               );
             })}
           </div>
-        </div>
 
-        {/* Step 3: Financial Summary & Confirmation */}
-        <div className="bg-white p-5 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-lg bg-[#17307A] text-white text-xs flex items-center justify-center font-bold">
-                3
-              </span>
-              <span>{t('subtotal')} & {t('confirmAndBook')}</span>
-            </h2>
-          </div>
+          {/* Subtotal, Order Notes & Confirmation (Merged into Box 2) */}
+          <div className="pt-4 border-t border-slate-200 space-y-4">
+            {errorMessage && (
+              <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-medium flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
 
-          {errorMessage && (
-            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-medium flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
+            {/* Subtotal & Net Total Calculation */}
+            {(() => {
+              const effectiveSubtotalPaise =
+                pricingData?.subtotalPaise !== undefined
+                  ? pricingData.subtotalPaise
+                  : clientEstimatedSubtotalPaise;
+              const effectiveTotalPaise =
+                pricingData?.totalPaise !== undefined
+                  ? pricingData.totalPaise
+                  : clientEstimatedSubtotalPaise;
+              const hasAmount = effectiveTotalPaise > 0;
 
-          {/* Subtotal & Net Total Calculation */}
-          {(() => {
-            const effectiveSubtotalPaise =
-              pricingData?.subtotalPaise !== undefined
-                ? pricingData.subtotalPaise
-                : clientEstimatedSubtotalPaise;
-            const effectiveTotalPaise =
-              pricingData?.totalPaise !== undefined
-                ? pricingData.totalPaise
-                : clientEstimatedSubtotalPaise;
-            const hasAmount = effectiveTotalPaise > 0;
-
-            return (
-              <div className="space-y-3">
-                <div className="p-4 bg-slate-50 rounded-xl space-y-2 text-xs">
-                  <div className="flex justify-between text-slate-600">
-                    <span>{t('subtotal')}</span>
-                    <span className="font-semibold text-slate-800">
-                      {hasAmount ? formatPaise(effectiveSubtotalPaise) : '—'}
-                    </span>
+              return (
+                <div className="space-y-3">
+                  <div className="p-4 bg-slate-50 rounded-xl space-y-2 text-xs">
+                    <div className="flex justify-between text-slate-600">
+                      <span>{t('subtotal')}</span>
+                      <span className="font-semibold text-slate-800">
+                        {hasAmount ? formatPaise(effectiveSubtotalPaise) : '—'}
+                      </span>
+                    </div>
+                    {pricingData?.discountPaise > 0 && (
+                      <div className="flex justify-between text-emerald-600 font-semibold">
+                        <span>{t('discount')}</span>
+                        <span>- {formatPaise(pricingData.discountPaise)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between pt-2 border-t border-slate-200 text-base font-bold text-slate-900">
+                      <span>{t('netTotal')}</span>
+                      <span className="text-[#17307A]">
+                        {hasAmount ? formatPaise(effectiveTotalPaise) : '—'}
+                      </span>
+                    </div>
                   </div>
-                  {pricingData?.discountPaise > 0 && (
-                    <div className="flex justify-between text-emerald-600 font-semibold">
-                      <span>{t('discount')}</span>
-                      <span>- {formatPaise(pricingData.discountPaise)}</span>
+
+                  {!selectedShopId && (
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>
+                        {language === 'hi'
+                          ? 'कृपया ऑर्डर बुक करने के लिए ऊपर से दुकानदार चुनें।'
+                          : 'Please select a retailer shop in Step 1 above to book order.'}
+                      </span>
                     </div>
                   )}
-                  <div className="flex justify-between pt-2 border-t border-slate-200 text-base font-bold text-slate-900">
-                    <span>{t('netTotal')}</span>
-                    <span className="text-[#17307A]">
-                      {hasAmount ? formatPaise(effectiveTotalPaise) : '—'}
-                    </span>
-                  </div>
-                </div>
 
-                {!selectedShopId && (
-                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600 block mb-1">
+                      Order Notes / Verbal Instructions (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="e.g. Deliver before 2 PM, shopkeeper requested cash on delivery..."
+                      className="w-full text-xs border border-slate-300 rounded-xl px-3.5 py-2.5 outline-none focus:border-[#17307A]"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || !selectedShopId || selectedShop?.hold_flag || isCalculatingPricing}
+                    className="w-full py-3 rounded-xl bg-[#F58220] hover:bg-[#F58220]/90 text-white font-bold text-sm shadow-sm transition-all disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <PhoneCall className="w-4 h-4" />
                     <span>
-                      {language === 'hi'
-                        ? 'कृपया ऑर्डर बुक करने के लिए ऊपर से दुकानदार चुनें।'
-                        : 'Please select a retailer shop in Step 1 above to book order.'}
+                      {isSubmitting
+                        ? (language === 'hi' ? 'ऑर्डर दर्ज हो रहा है...' : 'Booking Order...')
+                        : language === 'hi'
+                        ? `${hasAmount ? formatPaise(effectiveTotalPaise) : ''} ऑर्डर बुक करें`
+                        : `${t('confirmAndBook')} (${hasAmount ? formatPaise(effectiveTotalPaise) : '—'})`}
                     </span>
-                  </div>
-                )}
-
-                <div>
-                  <label className="text-xs font-semibold text-slate-600 block mb-1">
-                    Order Notes / Verbal Instructions (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="e.g. Deliver before 2 PM, shopkeeper requested cash on delivery..."
-                    className="w-full text-xs border border-slate-300 rounded-xl px-3.5 py-2.5 outline-none focus:border-[#17307A]"
-                  />
+                  </button>
                 </div>
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting || !selectedShopId || selectedShop?.hold_flag || isCalculatingPricing}
-                  className="w-full py-3 rounded-xl bg-[#F58220] hover:bg-[#F58220]/90 text-white font-bold text-sm shadow-sm transition-all disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <PhoneCall className="w-4 h-4" />
-                  <span>
-                    {isSubmitting
-                      ? (language === 'hi' ? 'ऑर्डर दर्ज हो रहा है...' : 'Booking Order...')
-                      : `${t('confirmAndBook')} (${hasAmount ? formatPaise(effectiveTotalPaise) : '—'})`}
-                  </span>
-                </button>
-              </div>
-            );
-          })()}
+              );
+            })()}
+          </div>
         </div>
       </form>
     </div>

@@ -20,7 +20,8 @@ import {
   Calendar,
   Receipt,
   Download,
-  Printer
+  Printer,
+  ChevronDown
 } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n/context';
 import { PinUnlockModal } from './pin-unlock-modal';
@@ -77,6 +78,7 @@ export function ShopLedgerView({ shopId }: { shopId: string }) {
 
   const [isCreditLimitModalOpen, setIsCreditLimitModalOpen] = useState(false);
   const [newCreditLimit, setNewCreditLimit] = useState('');
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
 
   // PIN modal
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
@@ -368,25 +370,53 @@ export function ShopLedgerView({ shopId }: { shopId: string }) {
 
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          {/* Export CSV Button */}
-          <button
-            onClick={handleExportCsv}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
-            title="Download CSV"
-          >
-            <Download className="w-4 h-4 text-[#17307A]" />
-            <span>{language === 'hi' ? 'सीएसवी डाउनलोड' : 'Export CSV'}</span>
-          </button>
+          {/* Single Unified Export Dropdown Button */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsExportMenuOpen((prev) => !prev)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors cursor-pointer shadow-2xs"
+              title={language === 'hi' ? 'खाता विवरण निर्यात करें' : 'Export Ledger Statement'}
+            >
+              <Download className="w-4 h-4 text-[#17307A]" />
+              <span>{language === 'hi' ? 'निर्यात' : 'Export'}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            </button>
 
-          {/* Export PDF Button */}
-          <button
-            onClick={handleExportPdf}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
-            title="Print / Save PDF"
-          >
-            <Printer className="w-4 h-4 text-slate-600" />
-            <span>{language === 'hi' ? 'पीडीएफ प्रिंट' : 'Export PDF'}</span>
-          </button>
+            {isExportMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-10"
+                  onClick={() => setIsExportMenuOpen(false)}
+                />
+                <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-20 animate-in fade-in zoom-in-95 duration-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsExportMenuOpen(false);
+                      handleExportCsv();
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#17307A]" />
+                    <span>{language === 'hi' ? 'सीएसवी डाउनलोड करें' : 'Download CSV'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsExportMenuOpen(false);
+                      handleExportPdf();
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer border-t border-slate-100"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-slate-600" />
+                    <span>{language === 'hi' ? 'पीडीएफ प्रिंट या सेव करें' : 'Download / Print PDF'}</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
 
           {/* Cash Payment Button */}
           <button
@@ -581,24 +611,6 @@ export function ShopLedgerView({ shopId }: { shopId: string }) {
             <span className="text-xs font-semibold text-slate-500">
               {entries.length} {language === 'hi' ? 'प्रविष्टियाँ' : 'Transactions'}
             </span>
-            <div className="hidden sm:flex items-center gap-1.5 print:hidden">
-              <button
-                onClick={handleExportCsv}
-                className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-[#17307A] text-[11px] font-semibold flex items-center gap-1 transition-colors"
-                title="Download CSV"
-              >
-                <Download className="w-3 h-3 text-[#17307A]" />
-                <span>CSV</span>
-              </button>
-              <button
-                onClick={handleExportPdf}
-                className="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-[#17307A] text-[11px] font-semibold flex items-center gap-1 transition-colors"
-                title="Print or Save PDF"
-              >
-                <Printer className="w-3 h-3 text-slate-600" />
-                <span>PDF</span>
-              </button>
-            </div>
           </div>
         </div>
 
