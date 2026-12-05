@@ -45,11 +45,17 @@ export default async function NewPhoneOrderPage() {
     prisma.tenantProduct.findMany({
       where: {
         tenant_id: tenantId,
-        is_visible: true,
       },
       select: {
         id: true,
+        name: true,
+        hindi_name: true,
         brand_id: true,
+        subgroup_id: true,
+        sub_group: true,
+        subgroup: {
+          select: { id: true, name: true, hindi_name: true },
+        },
         brand: {
           select: { id: true, name: true, hindi_name: true },
         },
@@ -73,7 +79,7 @@ export default async function NewPhoneOrderPage() {
           },
         },
       },
-      orderBy: { master_product: { name: 'asc' } },
+      orderBy: [{ name: 'asc' }, { master_product: { name: 'asc' } }],
     }),
   ]);
 

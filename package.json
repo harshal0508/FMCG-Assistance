@@ -20,7 +20,8 @@
     "restore:test": "node scripts/restore-test.js",
     "restore:test:local": "node scripts/restore-test.js --source=local",
     "setup:prod": "node scripts/prod-setup.js",
-    "csv:import": "node scripts/csv-import.js"
+    "csv:import": "node scripts/csv-import.js",
+    "check:invoice": "tsx scripts/check-invoice.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
@@ -31,9 +32,11 @@
     "date-fns": "^4.1.0",
     "date-fns-tz": "^3.2.0",
     "dotenv": "^18.0.10",
+    "exceljs": "^4.4.0",
     "fuse.js": "^7.0.0",
     "lucide-react": "^0.454.0",
     "next": "^14.2.18",
+    "pdfjs-dist": "^4.10.38",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
@@ -46,6 +49,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "autoprefixer": "^10.4.20",
+    "pdf-lib": "^1.17.1",
     "postcss": "^8.4.47",
     "prisma": "^5.22.0",
     "tailwindcss": "^3.4.14",

@@ -1,10 +1,23 @@
+import { cookies } from 'next/headers';
+import { SESSION_COOKIE_NAME, validateServerSession } from '@/lib/services/session';
 import { prisma } from '@/lib/db/prisma';
 import PickListView, { PickListItem, RouteFilterOption } from '@/components/distributor/pick-list-view';
 
 export const dynamic = 'force-dynamic';
 
 export default async function DistributorPickListPage() {
-  const tenantId = 'tenant_shree_shyam_alwar';
+  const cookieStore = cookies();
+  const sessionToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const sessionData = sessionToken ? await validateServerSession(sessionToken) : null;
+
+  let tenantId = sessionData?.tenantId;
+  if (!tenantId) {
+    const defaultTenant = await prisma.tenant.findFirst({
+      where: { is_active: true },
+      select: { id: true },
+    });
+    tenantId = defaultTenant?.id || 'tenant_shree_shyam_alwar';
+  }
 
   // Fetch delivery areas
   const areas = await prisma.area.findMany({
@@ -32,6 +45,7 @@ export default async function DistributorPickListPage() {
           tenant_product: {
             include: {
               brand: true,
+              subgroup: true,
               master_product: {
                 include: {
                   category: true,
@@ -60,6 +74,7 @@ export default async function DistributorPickListPage() {
             tenant_product: {
               include: {
                 brand: true,
+                subgroup: true,
                 master_product: {
                   include: {
                     category: true,
@@ -86,6 +101,7 @@ export default async function DistributorPickListPage() {
       const prod = line.tenant_product;
       const prodId = prod.id;
       const brandName = prod.brand?.name || 'General FMCG';
+      const subgroupLabel = prod.subgroup?.name || prod.sub_group || prod.master_product?.category?.name || 'General';
 
       if (!productMap[prodId]) {
         productMap[prodId] = {
@@ -93,7 +109,7 @@ export default async function DistributorPickListPage() {
           productName: prod.name || prod.master_product?.name || 'Product',
           hindiName: prod.hindi_name || prod.master_product?.hindi_name || null,
           brandName,
-          categoryName: prod.sub_group || prod.master_product?.category?.name || 'General',
+          categoryName: subgroupLabel,
           orderUnitName: line.order_unit_name,
           totalQuantity: 0,
           currentStock: prod.stock_qty,

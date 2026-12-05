@@ -46,17 +46,36 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'ACCEPT') {
+      const preCheckProd = await prisma.tenantProduct.findUnique({
+        where: { id: sub.suggested_product_id },
+        select: { id: true, visible_to_retailers: true },
+      });
+      if (!preCheckProd || !preCheckProd.visible_to_retailers) {
+        return NextResponse.json(
+          { error: 'Suggested replacement product is hidden from retailer catalog' },
+          { status: 400 }
+        );
+      }
+
       await prisma.$transaction(async (tx) => {
         await tx.substitution.update({
           where: { id: substitutionId },
           data: { shop_reply: SubstitutionStatus.ACCEPTED },
         });
 
-        // 1. Fetch suggested product wholesale price
+        // 1. Fetch suggested product wholesale price & visibility
         const suggestedProd = await tx.tenantProduct.findUnique({
           where: { id: sub.suggested_product_id },
-          include: { master_product: true },
+          select: {
+            id: true,
+            rate_paise: true,
+            visible_to_retailers: true,
+            master_product: { select: { mrp_paise: true } },
+          },
         });
+        if (!suggestedProd || !suggestedProd.visible_to_retailers) {
+          throw new Error('Suggested replacement product is not visible in the retailer catalog');
+        }
         const newRate = suggestedProd?.rate_paise || suggestedProd?.master_product?.mrp_paise || sub.order_line.price_paise_snapshot;
 
         // 2. Update the order line to the suggested product and its new price snapshot

@@ -66,7 +66,10 @@ export interface RetailerProduct {
   hindi_name: string | null;
   brand_id: string | null;
   brand_name: string;
+  brand_hindi_name?: string | null;
+  subgroup_id?: string | null;
   sub_group: string | null;
+  sub_group_hindi_name?: string | null;
   mrp_paise: number | null;
   rate_paise: number;
   stock_qty: number;
@@ -91,6 +94,7 @@ export interface LastOrderSummary {
   order_number: string;
   created_at: string;
   total_paise: number;
+  skippedHiddenCount?: number;
   lines: {
     tenant_product_id: string;
     product_name: string;
@@ -376,7 +380,9 @@ export default function RetailerPortal({
         p.name.toLowerCase().includes(q) ||
         (p.hindi_name && p.hindi_name.toLowerCase().includes(q)) ||
         p.brand_name.toLowerCase().includes(q) ||
-        (p.sub_group && p.sub_group.toLowerCase().includes(q));
+        (p.brand_hindi_name && p.brand_hindi_name.toLowerCase().includes(q)) ||
+        (p.sub_group && p.sub_group.toLowerCase().includes(q)) ||
+        (p.sub_group_hindi_name && p.sub_group_hindi_name.toLowerCase().includes(q));
 
       return matchesBrand && matchesSearch;
     });
@@ -430,23 +436,65 @@ export default function RetailerPortal({
 
   const handleLoadRepeatOrder = () => {
     if (!lastOrder) return;
+    const visibleIds = new Set(products.map((p) => p.id));
     const newCart: Record<string, number> = { ...cart };
+    let addedCount = 0;
+    let skipped = lastOrder.skippedHiddenCount || 0;
+
     for (const line of lastOrder.lines) {
+      if (!visibleIds.has(line.tenant_product_id)) {
+        skipped += 1;
+        continue;
+      }
       const qty = repeatOrderItems[line.tenant_product_id] ?? line.display_quantity;
       newCart[line.tenant_product_id] = (newCart[line.tenant_product_id] || 0) + qty;
+      addedCount += 1;
     }
-    setCart(newCart);
-    setShowCartDrawer(true);
+
+    if (skipped > 0) {
+      setSwitchToastMessage(
+        language === 'hi'
+          ? `पिछले ऑर्डर के ${skipped} अनुपलब्ध उत्पाद छोड़ दिए गए हैं।`
+          : `${skipped} unavailable item${skipped > 1 ? 's' : ''} from your previous order ${skipped > 1 ? 'were' : 'was'} skipped.`
+      );
+      setTimeout(() => setSwitchToastMessage(null), 5000);
+    }
+
+    if (addedCount > 0) {
+      setCart(newCart);
+      setShowCartDrawer(true);
+    }
   };
 
   const handleReorderHistorical = (order: HistoricalOrder) => {
+    const visibleIds = new Set(products.map((p) => p.id));
     const newCart: Record<string, number> = { ...cart };
+    let addedCount = 0;
+    let skippedCount = 0;
+
     for (const line of order.lines) {
+      if (!visibleIds.has(line.tenant_product_id)) {
+        skippedCount += 1;
+        continue;
+      }
       newCart[line.tenant_product_id] = (newCart[line.tenant_product_id] || 0) + line.display_quantity;
+      addedCount += 1;
     }
-    setCart(newCart);
-    setActiveTab('CATALOG');
-    setShowCartDrawer(true);
+
+    if (skippedCount > 0) {
+      setSwitchToastMessage(
+        language === 'hi'
+          ? `इस ऑर्डर के ${skippedCount} अनुपलब्ध उत्पाद छोड़ दिए गए हैं।`
+          : `${skippedCount} unavailable item${skippedCount > 1 ? 's' : ''} from that order ${skippedCount > 1 ? 'were' : 'was'} skipped.`
+      );
+      setTimeout(() => setSwitchToastMessage(null), 5000);
+    }
+
+    if (addedCount > 0) {
+      setCart(newCart);
+      setActiveTab('CATALOG');
+      setShowCartDrawer(true);
+    }
   };
 
   const handlePlaceOrder = async () => {

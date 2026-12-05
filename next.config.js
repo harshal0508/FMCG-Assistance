@@ -8,6 +8,7 @@ const nextConfig = {
   // Ensure retailer portal has minimal bundle
   experimental: {
     optimizePackageImports: ['lucide-react', 'date-fns'],
+    serverComponentsExternalPackages: ['pdfjs-dist', 'exceljs'],
   },
 };
 

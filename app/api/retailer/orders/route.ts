@@ -64,9 +64,28 @@ export async function GET(req: NextRequest) {
         lines: {
           include: {
             tenant_product: {
-              include: {
-                brand: true,
-                master_product: true,
+              select: {
+                id: true,
+                name: true,
+                display_name: true,
+                hindi_name: true,
+                mrp_paise: true,
+                rate_paise: true,
+                base_unit: true,
+                default_order_unit: true,
+                visible_to_retailers: true,
+                in_stock_flag: true,
+                brand: { select: { id: true, name: true } },
+                master_product: {
+                  select: {
+                    id: true,
+                    name: true,
+                    hindi_name: true,
+                    mrp_paise: true,
+                    base_unit: true,
+                    default_order_unit: true,
+                  },
+                },
               },
             },
           },
@@ -82,7 +101,20 @@ export async function GET(req: NextRequest) {
       take: 10,
     });
 
-    return NextResponse.json({ success: true, shop, orders });
+    const sanitizedOrders = orders.map((order) => ({
+      ...order,
+      lines: order.lines.map((line) => ({
+        ...line,
+        tenant_product: line.tenant_product
+          ? {
+              ...line.tenant_product,
+              name: line.tenant_product.display_name || line.tenant_product.name,
+            }
+          : line.tenant_product,
+      })),
+    }));
+
+    return NextResponse.json({ success: true, shop, orders: sanitizedOrders });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -121,11 +153,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'At least one item is required' }, { status: 400 });
     }
 
+    const normalizedItems = items.map((it: any) => ({
+      ...it,
+      tenantProductId: it.tenantProductId || it.tenant_product_id,
+      displayQty: it.displayQty ?? it.orderQty ?? it.order_qty ?? it.quantity,
+    }));
+
     // 3. Pure Pricing Engine Recomputation
-    // All rates, schemes, and totals are recomputed purely on the server.
-    const pricing = await calculateOrderPricing(tenant.id, shop.id, items, {
+    // All rates, schemes, visibility, and totals are recomputed purely on the server.
+    const pricing = await calculateOrderPricing(tenant.id, shop.id, normalizedItems, {
       checkStock: true,
       checkCutoff: true,
+      enforceVisibility: true,
     });
 
     if (!pricing.allowed) {

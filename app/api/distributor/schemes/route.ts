@@ -36,7 +36,15 @@ export async function GET(req: NextRequest) {
       include: {
         products: {
           include: {
-            tenant_product: { select: { id: true, name: true, hindi_name: true, rate_paise: true } },
+            tenant_product: {
+              select: {
+                id: true,
+                name: true,
+                hindi_name: true,
+                rate_paise: true,
+                visible_to_retailers: true,
+              },
+            },
           },
         },
         _count: { select: { applications: true } },
@@ -44,9 +52,9 @@ export async function GET(req: NextRequest) {
       orderBy: { created_at: 'desc' },
     });
 
-    // Also fetch tenant products for scheme creation dropdowns
+    // Also fetch tenant products for scheme creation dropdowns (including hidden status for owner clarity)
     const products = await prisma.tenantProduct.findMany({
-      where: { tenant_id: tenantId, is_visible: true },
+      where: { tenant_id: tenantId },
       select: {
         id: true,
         name: true,
@@ -54,9 +62,16 @@ export async function GET(req: NextRequest) {
         rate_paise: true,
         mrp_paise: true,
         default_order_unit: true,
+        visible_to_retailers: true,
       },
       orderBy: { name: 'asc' },
     });
+
+    const hiddenById = new Map(
+      products
+        .filter((p) => !p.visible_to_retailers)
+        .map((p) => [p.id, p.name || 'Hidden item'])
+    );
 
     const formatted = schemes.map((s) => {
       let parsedRule: any = null;
@@ -68,6 +83,24 @@ export async function GET(req: NextRequest) {
       const isExpired = now > s.end_date;
       const isUpcoming = now < s.start_date;
       const isActiveNow = s.is_active && !isExpired && !isUpcoming;
+
+      const hiddenNames = new Set<string>();
+      for (const p of s.products) {
+        if (!p.tenant_product.visible_to_retailers) {
+          hiddenNames.add(p.tenant_product.name || p.tenant_product_id);
+        }
+      }
+      if (parsedRule) {
+        for (const id of [
+          ...(parsedRule.triggerProductIds || []),
+          ...(parsedRule.rewardProductId ? [parsedRule.rewardProductId] : []),
+          ...(parsedRule.targetProductIds || []),
+          ...((parsedRule.requiredItems || []).map((ri: any) => ri.productId) || []),
+        ]) {
+          const nm = hiddenById.get(id);
+          if (nm) hiddenNames.add(nm);
+        }
+      }
 
       return {
         id: s.id,
@@ -81,10 +114,13 @@ export async function GET(req: NextRequest) {
         isExpired,
         isUpcoming,
         applicationsCount: s._count.applications,
+        hasHiddenProducts: hiddenNames.size > 0,
+        hiddenProductNames: Array.from(hiddenNames),
         products: s.products.map((p) => ({
           productId: p.tenant_product_id,
           name: p.tenant_product.name,
           hindiName: p.tenant_product.hindi_name,
+          visibleToRetailers: p.tenant_product.visible_to_retailers,
           isTrigger: p.is_trigger,
           isReward: p.is_reward,
         })),

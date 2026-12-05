@@ -34,10 +34,26 @@ export async function POST(req: NextRequest) {
     const { shop } = tokenRecord;
     const { items = [] } = body;
 
-    const pricing = await calculateOrderPricing(shop.tenant_id, shop.id, items, {
+    const normalizedItems = Array.isArray(items)
+      ? items.map((it: any) => ({
+          ...it,
+          tenantProductId: it.tenantProductId || it.tenant_product_id,
+          displayQty: it.displayQty ?? it.orderQty ?? it.order_qty ?? it.quantity,
+        }))
+      : [];
+
+    const pricing = await calculateOrderPricing(shop.tenant_id, shop.id, normalizedItems, {
       checkStock: true,
       checkCutoff: true,
+      enforceVisibility: true,
     });
+
+    if (!pricing.allowed) {
+      return NextResponse.json(
+        { error: pricing.blockReason || 'Order items not eligible', pricing },
+        { status: 400 }
+      );
+    }
 
     return NextResponse.json({
       success: true,

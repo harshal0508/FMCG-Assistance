@@ -43,7 +43,12 @@ export interface BrandSummary {
 
 export interface ProductSummary {
   id: string;
+  name?: string | null;
+  hindi_name?: string | null;
   brand_id?: string | null;
+  subgroup_id?: string | null;
+  sub_group?: string | null;
+  subgroup?: { id: string; name: string; hindi_name: string | null } | null;
   brand?: BrandSummary | null;
   rate_paise: number;
   stock_qty: number;
@@ -64,7 +69,7 @@ export interface ProductSummary {
       name: string;
       hindi_name: string | null;
     };
-  };
+  } | null;
 }
 
 interface OrderFormLine {
@@ -108,7 +113,7 @@ export default function PhoneOrderEntry({ shops, brands = [], products, tenantId
       qty: 1,
       orderUnitName:
         initialProd?.default_order_unit ||
-        initialProd?.master_product.default_order_unit ||
+        initialProd?.master_product?.default_order_unit ||
         'piece',
     },
   ]);
@@ -219,7 +224,7 @@ export default function PhoneOrderEntry({ shops, brands = [], products, tenantId
         qty: 1,
         orderUnitName:
           firstProdInBrand?.default_order_unit ||
-          firstProdInBrand?.master_product.default_order_unit ||
+          firstProdInBrand?.master_product?.default_order_unit ||
           'piece',
       },
     ]);
@@ -245,7 +250,7 @@ export default function PhoneOrderEntry({ shops, brands = [], products, tenantId
             tenantProductId: firstProd?.id || '',
             orderUnitName:
               firstProd?.default_order_unit ||
-              firstProd?.master_product.default_order_unit ||
+              firstProd?.master_product?.default_order_unit ||
               'piece',
           };
         }
@@ -266,7 +271,7 @@ export default function PhoneOrderEntry({ shops, brands = [], products, tenantId
             ...l,
             tenantProductId: prod.id,
             orderUnitName:
-              prod.default_order_unit || prod.master_product.default_order_unit || 'piece',
+              prod.default_order_unit || prod.master_product?.default_order_unit || 'piece',
           };
         }
         return l;
@@ -345,10 +350,10 @@ export default function PhoneOrderEntry({ shops, brands = [], products, tenantId
   };
 
   const getProductDisplayName = (p: ProductSummary) => {
-    if (language === 'hi' && p.master_product?.hindi_name) {
-      return p.master_product.hindi_name;
+    if (language === 'hi') {
+      return p.hindi_name || p.master_product?.hindi_name || p.name || p.master_product?.name || '';
     }
-    return p.master_product?.name || '';
+    return p.name || p.master_product?.name || '';
   };
 
   return (
@@ -400,7 +405,7 @@ export default function PhoneOrderEntry({ shops, brands = [], products, tenantId
                     qty: 1,
                     orderUnitName:
                       initialProd?.default_order_unit ||
-                      initialProd?.master_product.default_order_unit ||
+                      initialProd?.master_product?.default_order_unit ||
                       'piece',
                   },
                 ]);
@@ -589,23 +594,59 @@ export default function PhoneOrderEntry({ shops, brands = [], products, tenantId
                       </select>
                     </div>
 
-                    {/* Product Selector in Brand */}
+                    {/* Product Selector grouped by Subgroup inside Selected Brand */}
                     <div>
                       <label className="text-[11px] font-semibold text-slate-500 uppercase block mb-1">
                         {t('selectProductStep')}
                       </label>
-                      <select
-                        value={line.tenantProductId}
-                        onChange={(e) => handleProductChange(line.tempId, e.target.value)}
-                        className="w-full text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg px-2.5 py-2 outline-none focus:border-[#17307A]"
-                      >
-                        {brandProducts.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {getProductDisplayName(p)} (PTR: {formatPaise(p.rate_paise)} /{' '}
-                            {p.default_order_unit || p.master_product.default_order_unit})
-                          </option>
-                        ))}
-                      </select>
+                      {(() => {
+                        const sgMap = new Map<string, ProductSummary[]>();
+                        for (const p of brandProducts) {
+                          const sgName =
+                            language === 'hi'
+                              ? p.subgroup?.hindi_name || p.subgroup?.name || p.sub_group || 'सामान्य'
+                              : p.subgroup?.name || p.sub_group || 'General';
+                          if (!sgMap.has(sgName)) sgMap.set(sgName, []);
+                          sgMap.get(sgName)!.push(p);
+                        }
+                        const selectedSubgroupLabel = currentProd
+                          ? language === 'hi'
+                            ? currentProd.subgroup?.hindi_name || currentProd.subgroup?.name || currentProd.sub_group
+                            : currentProd.subgroup?.name || currentProd.sub_group
+                          : null;
+
+                        return (
+                          <div className="space-y-1">
+                            <select
+                              value={line.tenantProductId}
+                              onChange={(e) => handleProductChange(line.tempId, e.target.value)}
+                              className="w-full text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg px-2.5 py-2 outline-none focus:border-[#17307A]"
+                            >
+                              {Array.from(sgMap.entries()).map(([sgName, sgProds]) => (
+                                <optgroup key={sgName} label={sgName}>
+                                  {sgProds.map((p) => {
+                                    const pLabel =
+                                      language === 'hi'
+                                        ? p.hindi_name || p.master_product?.hindi_name || p.name || p.master_product?.name || 'Product'
+                                        : p.name || p.master_product?.name || 'Product';
+                                    const unitName = p.default_order_unit || p.master_product?.default_order_unit || p.base_unit || 'unit';
+                                    return (
+                                      <option key={p.id} value={p.id}>
+                                        {pLabel} ({formatPaise(p.rate_paise)} / {unitName})
+                                      </option>
+                                    );
+                                  })}
+                                </optgroup>
+                              ))}
+                            </select>
+                            {selectedSubgroupLabel && (
+                              <span className="inline-block px-2 py-0.5 rounded bg-blue-50 text-[#17307A] text-[10px] font-bold">
+                                {selectedSubgroupLabel}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 

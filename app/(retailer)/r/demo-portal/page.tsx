@@ -1,11 +1,15 @@
-import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db/prisma';
 import { getShopRouteCutoffInfo } from '@/lib/services/route-cutoff';
+import {
+  getRetailerCatalogProducts,
+  getRetailerVisibleSchemes,
+  buildRepeatOrderSummary,
+  buildRetailerFestivalSuggestions,
+} from '@/lib/services/retailer-catalog';
 import RetailerPortal, {
   RetailerProduct,
   RetailerScheme,
   LastOrderSummary,
-  RetailerSubstitution,
   HistoricalOrder,
 } from '@/components/retailer/retailer-portal';
 
@@ -24,9 +28,13 @@ export default async function RetailerDemoPortalPage() {
           lines: {
             include: {
               tenant_product: {
-                include: {
-                  master_product: true,
-                  brand: true,
+                select: {
+                  id: true,
+                  name: true,
+                  display_name: true,
+                  visible_to_retailers: true,
+                  brand: { select: { id: true, name: true } },
+                  master_product: { select: { name: true } },
                 },
               },
             },
@@ -43,70 +51,38 @@ export default async function RetailerDemoPortalPage() {
   const { tenant } = shop;
   const lastOrderRaw = shop.orders[0];
 
-  // Execute catalog, schemes, cutoff, and festivals in parallel
-  const [brands, products, schemes, routeCutoff, activeFestivals] = await Promise.all([
-    prisma.brand.findMany({
-      where: { tenant_id: tenant.id },
-      select: { id: true, name: true },
-      orderBy: { name: 'asc' },
-    }),
-    prisma.tenantProduct.findMany({
-      where: { tenant_id: tenant.id, is_visible: true },
-      include: {
-        brand: true,
-        master_product: { include: { category: true } },
-      },
-      orderBy: [{ brand: { name: 'asc' } }, { name: 'asc' }],
-    }),
-    prisma.scheme.findMany({
-      where: { tenant_id: tenant.id, is_active: true },
-      take: 4,
-    }),
-    getShopRouteCutoffInfo(shop.id).catch((err) => {
-      console.error('Failed to compute route cutoff for shop:', err);
-      return null;
-    }),
-    prisma.festivalSuggestion.findMany({
-      where: {
-        tenant_id: tenant.id,
-        is_active: true,
-        end_date: { gte: new Date() },
-      },
-      orderBy: { start_date: 'asc' },
-      take: 3,
-    }),
-  ]);
+  const [brands, serializedProducts, serializedSchemes, routeCutoff, activeFestivals] =
+    await Promise.all([
+      prisma.brand.findMany({
+        where: {
+          tenant_id: tenant.id,
+          is_active: true,
+          tenant_products: { some: { visible_to_retailers: true } },
+        },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      getRetailerCatalogProducts(tenant.id),
+      getRetailerVisibleSchemes(tenant.id),
+      getShopRouteCutoffInfo(shop.id).catch((err) => {
+        console.error('Failed to compute route cutoff for shop:', err);
+        return null;
+      }),
+      prisma.festivalSuggestion.findMany({
+        where: {
+          tenant_id: tenant.id,
+          is_active: true,
+          end_date: { gte: new Date() },
+        },
+        orderBy: { start_date: 'asc' },
+        take: 3,
+      }),
+    ]);
 
-  const serializedProducts: RetailerProduct[] = products.map((p) => ({
-    id: p.id,
-    name: p.name || p.master_product?.name || 'Product',
-    hindi_name: p.hindi_name || p.master_product?.hindi_name || null,
-    brand_id: p.brand_id,
-    brand_name: p.brand?.name || 'General FMCG',
-    sub_group: p.sub_group || p.master_product?.category?.name || 'General',
-    mrp_paise: p.mrp_paise || p.master_product?.mrp_paise || null,
-    rate_paise: p.rate_paise,
-    stock_qty: p.stock_qty,
-    in_stock_flag: p.in_stock_flag,
-    default_order_unit: p.default_order_unit || p.master_product?.default_order_unit || 'unit',
-    base_unit: p.base_unit || p.master_product?.base_unit || 'unit',
-    is_new: p.is_new,
-  }));
-
-  const serializedSchemes: RetailerScheme[] = schemes.map((s) => {
-    let parsedRule: any = {};
-    try {
-      parsedRule = JSON.parse(s.rule_json);
-    } catch {}
-    return {
-      id: s.id,
-      name: s.name,
-      type: s.type,
-      discount_percent: parsedRule.discountPercent || null,
-      discount_paise: parsedRule.discountPaise || null,
-      description: parsedRule.description || s.name,
-    };
-  });
+  const productLookup = new Map<string, RetailerProduct>(
+    serializedProducts.map((p) => [p.id, p])
+  );
+  const visibleProductIds = new Set(serializedProducts.map((p) => p.id));
 
   const serializedOrdersHistory: HistoricalOrder[] = shop.orders.map((o) => ({
     id: o.id,
@@ -117,57 +93,22 @@ export default async function RetailerDemoPortalPage() {
     lines: o.lines.map((l) => ({
       tenant_product_id: l.tenant_product_id,
       product_name:
-        l.tenant_product.name || l.tenant_product.master_product?.name || 'Item',
+        l.tenant_product.display_name || l.tenant_product.name || l.tenant_product.master_product?.name || 'Item',
       display_quantity: l.display_quantity,
       order_unit_name: l.order_unit_name,
       price_paise: l.price_paise_snapshot,
     })),
   }));
 
-  const serializedLastOrder: LastOrderSummary | null = lastOrderRaw
-    ? {
-        id: lastOrderRaw.id,
-        order_number: lastOrderRaw.order_number,
-        created_at: lastOrderRaw.created_at.toISOString(),
-        total_paise: lastOrderRaw.total_paise,
-        lines: lastOrderRaw.lines.map((l) => ({
-          tenant_product_id: l.tenant_product_id,
-          product_name:
-            l.tenant_product.name || l.tenant_product.master_product?.name || 'Item',
-          display_quantity: l.display_quantity,
-          order_unit_name: l.order_unit_name,
-          price_paise: l.price_paise_snapshot,
-        })),
-      }
-    : null;
+  const serializedLastOrder: LastOrderSummary | null = buildRepeatOrderSummary(
+    lastOrderRaw,
+    visibleProductIds
+  );
 
-
-
-  const serializedFestivals = activeFestivals.map((fest) => {
-    let parsedItems: { tenant_product_id: string; suggested_qty_base: number }[] = [];
-    try {
-      parsedItems = JSON.parse(fest.items_json);
-    } catch {}
-
-    return {
-      id: fest.id,
-      name: fest.festival_name,
-      start_date: fest.start_date.toISOString(),
-      end_date: fest.end_date.toISOString(),
-      notes: fest.notes,
-      items: parsedItems.map((it) => {
-        const prod = serializedProducts.find((p) => p.id === it.tenant_product_id);
-        return {
-          tenant_product_id: it.tenant_product_id,
-          product_name: prod?.name || 'Festival Item',
-          brand_name: prod?.brand_name || 'General',
-          suggested_qty_base: it.suggested_qty_base || 1,
-          unit_name: prod?.default_order_unit || 'unit',
-          rate_paise: prod?.rate_paise || 0,
-        };
-      }),
-    };
-  });
+  const serializedFestivals = buildRetailerFestivalSuggestions(
+    activeFestivals,
+    productLookup
+  );
 
   return (
     <RetailerPortal
@@ -194,12 +135,12 @@ export default async function RetailerDemoPortalPage() {
       routeCutoff={routeCutoff}
       brands={brands}
       products={serializedProducts}
-      schemes={serializedSchemes}
+      schemes={serializedSchemes as RetailerScheme[]}
       lastOrder={serializedLastOrder}
       ordersHistory={serializedOrdersHistory}
       substitutions={[]}
       festivalSuggestions={serializedFestivals}
-      isSmartReorderEligible={true}
+      isSmartReorderEligible={Boolean(serializedLastOrder && serializedLastOrder.lines.length > 0)}
     />
   );
 }

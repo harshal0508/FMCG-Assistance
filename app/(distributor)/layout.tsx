@@ -24,6 +24,8 @@ import {
   BarChart3,
   Menu,
   X,
+  Building2,
+  FileUp,
 } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n/context';
 import PageLoading from '@/components/distributor/page-loading';
@@ -110,6 +112,8 @@ export default function DistributorLayout({
     { href: '/d/campaigns', label: language === 'hi' ? 'ऑर्डर अभियान' : 'Campaigns', icon: Send },
     { href: '/d/analytics', label: language === 'hi' ? 'क्षेत्रीय विश्लेषण' : 'Analytics', icon: BarChart3 },
     { href: '/d/inventory', label: t('inventory'), icon: Boxes },
+    { href: '/d/inward', label: language === 'hi' ? 'आवक बिल' : 'Inward Bills', icon: FileUp },
+    { href: '/d/suppliers', label: language === 'hi' ? 'सप्लायर' : 'Suppliers', icon: Building2 },
     { href: '/d/schemes', label: language === 'hi' ? 'व्यापार योजनाएं' : 'Schemes', icon: Tag },
     { href: '/d/shops', label: t('shops'), icon: Store },
     { href: '/d/rate-groups', label: language === 'hi' ? 'दर समूह' : 'Rate Groups', icon: Percent },
@@ -145,6 +149,8 @@ export default function DistributorLayout({
       titleHi: 'कैटलॉग एवं व्यापारी',
       items: [
         { href: '/d/inventory', label: t('inventory'), icon: Boxes },
+        { href: '/d/inward', label: language === 'hi' ? 'आवक बिल' : 'Inward Bills', icon: FileUp },
+        { href: '/d/suppliers', label: language === 'hi' ? 'सप्लायर' : 'Suppliers', icon: Building2 },
         { href: '/d/schemes', label: language === 'hi' ? 'व्यापार योजनाएं' : 'Schemes', icon: Tag },
         { href: '/d/shops', label: t('shops'), icon: Store },
         { href: '/d/rate-groups', label: language === 'hi' ? 'दर समूह' : 'Rate Groups', icon: Percent },

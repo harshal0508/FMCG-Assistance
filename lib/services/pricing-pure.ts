@@ -18,6 +18,7 @@ export interface PureProduct {
   ratePaise: number;
   stockQty: number;
   inStockFlag: boolean;
+  visibleToRetailers?: boolean;
   dailyMaxBaseUnits: number | null;
   baseUnit: string;
   gstRatePercent?: number; // Only applied if tenant.enableGst is true
@@ -116,9 +117,10 @@ export function calculatePureOrderPricing(
   shop: PureShop,
   productsMap: Map<string, PureProduct>,
   items: PureOrderItemInput[],
-  options: { checkStock?: boolean; checkCutoff?: boolean; referenceDate?: Date } = {
+  options: { checkStock?: boolean; checkCutoff?: boolean; enforceVisibility?: boolean; referenceDate?: Date } = {
     checkStock: true,
     checkCutoff: true,
+    enforceVisibility: false,
   }
 ): PurePricingResult {
   const warnings: string[] = [];
@@ -165,9 +167,6 @@ export function calculatePureOrderPricing(
 
   // 3. Process Line Items
   for (const item of items) {
-    const effectiveQty = item.orderQty ?? item.displayQty ?? 0;
-    if (effectiveQty <= 0) continue;
-
     const prod = productsMap.get(item.tenantProductId);
     if (!prod) {
       return {
@@ -194,6 +193,35 @@ export function calculatePureOrderPricing(
         },
       };
     }
+
+    if (options.enforceVisibility && prod.visibleToRetailers === false) {
+      return {
+        allowed: false,
+        blockReason: `Product "${prod.name}" is hidden from the retailer catalog and cannot be ordered.`,
+        warnings,
+        lines: [],
+        subtotalPaise: 0,
+        discountPaise: 0,
+        gstPaise: 0,
+        totalPaise: 0,
+        shopCredit: {
+          creditLimitPaise: shop.creditLimitPaise,
+          currentBalancePaise: shop.currentBalancePaise,
+          projectedBalancePaise: shop.currentBalancePaise,
+          isExceeded: false,
+          isOnHold: false,
+        },
+        cutoffInfo: {
+          isPastCutoff,
+          cutoffTime: tenant.orderCutoffTime,
+          localCurrentTime,
+          timezone: tenant.timezone,
+        },
+      };
+    }
+
+    const effectiveQty = item.orderQty ?? item.displayQty ?? 0;
+    if (effectiveQty <= 0) continue;
 
     // Convert ordered quantity to base unit (grams, ml, pcs)
     const factor = item.conversionFactor && item.conversionFactor > 0 ? item.conversionFactor : 1;
@@ -318,6 +346,32 @@ export function calculatePureOrderPricing(
       stockAvailable: prod.stockQty,
       isOutOfStock,
     });
+  }
+
+  if (options.enforceVisibility && lines.length === 0) {
+    return {
+      allowed: false,
+      blockReason: 'Order must contain at least one visible item with a positive quantity.',
+      warnings,
+      lines: [],
+      subtotalPaise: 0,
+      discountPaise: 0,
+      gstPaise: 0,
+      totalPaise: 0,
+      shopCredit: {
+        creditLimitPaise: shop.creditLimitPaise,
+        currentBalancePaise: shop.currentBalancePaise,
+        projectedBalancePaise: shop.currentBalancePaise,
+        isExceeded: false,
+        isOnHold: false,
+      },
+      cutoffInfo: {
+        isPastCutoff,
+        cutoffTime: tenant.orderCutoffTime,
+        localCurrentTime,
+        timezone: tenant.timezone,
+      },
+    };
   }
 
   const discountPaise = 0; // Pure schemes evaluation can populate if schemes applied

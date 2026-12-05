@@ -14,9 +14,13 @@ import {
   PackagePlus,
   Sparkles,
   History,
+  Eye,
+  EyeOff,
+  FileText,
 } from 'lucide-react';
 import { formatPaise } from '@/lib/money';
 import { useTranslation } from '@/lib/i18n/context';
+import { PinUnlockModal } from './pin-unlock-modal';
 
 interface Brand {
   id: string;
@@ -25,9 +29,17 @@ interface Brand {
   sort_order: number;
 }
 
+interface BrandSubgroupOption {
+  id: string;
+  brand_id: string;
+  name: string;
+  hindi_name?: string | null;
+}
+
 interface ProductItem {
   id: string;
   brand_id: string | null;
+  subgroup_id?: string | null;
   sub_group: string | null;
   name: string | null;
   hindi_name: string | null;
@@ -35,10 +47,17 @@ interface ProductItem {
   base_unit: string | null;
   default_order_unit: string | null;
   rate_paise: number;
+  cost_per_base_unit_paise?: number | null;
   stock_qty: number;
   in_stock_flag: boolean;
+  visible_to_retailers: boolean;
   daily_max_limit: number | null;
   brand?: Brand | null;
+  subgroup?: {
+    id: string;
+    name: string;
+    hindi_name?: string | null;
+  } | null;
   master_product?: {
     name: string;
     hindi_name: string | null;
@@ -56,6 +75,7 @@ interface ProductItem {
 interface Props {
   initialProducts: ProductItem[];
   initialBrands: Brand[];
+  initialSubgroups?: BrandSubgroupOption[];
   categories: { id: string; name: string; hindi_name: string }[];
 }
 
@@ -104,15 +124,27 @@ function formatUnit(unit: string | null | undefined, count: number, lang: 'en' |
   return count === 1 ? entry.en : entry.pluralEn;
 }
 
-export default function InventoryManager({ initialProducts, initialBrands, categories }: Props) {
+export default function InventoryManager({
+  initialProducts,
+  initialBrands,
+  initialSubgroups = [],
+  categories,
+}: Props) {
   const { language, t } = useTranslation();
   const [products, setProducts] = useState<ProductItem[]>(initialProducts);
   const [brands, setBrands] = useState<Brand[]>(initialBrands);
+  const [subgroups, setSubgroups] = useState<BrandSubgroupOption[]>(initialSubgroups);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBrandFilter, setSelectedBrandFilter] = useState<string>('ALL');
   const [expandedBrands, setExpandedBrands] = useState<Record<string, boolean>>({
     [initialBrands[0]?.id || '']: true, // First brand open by default
   });
+  const [selectedProductIds, setSelectedProductIds] = useState<Record<string, boolean>>({});
+  const [showBulkMoveModal, setShowBulkMoveModal] = useState(false);
+  const [moveTargetBrandId, setMoveTargetBrandId] = useState(initialBrands[0]?.id || '');
+  const [moveTargetSubgroupId, setMoveTargetSubgroupId] = useState('');
+  const [moveNewSubgroupName, setMoveNewSubgroupName] = useState('');
+  const [isBulkMoving, setIsBulkMoving] = useState(false);
 
   // Modals & Drawers
   const [showAddBrandModal, setShowAddBrandModal] = useState(false);
@@ -138,6 +170,10 @@ export default function InventoryManager({ initialProducts, initialBrands, categ
   const [movementProduct, setMovementProduct] = useState<ProductItem | null>(null);
   const [movementsList, setMovementsList] = useState<any[]>([]);
   const [movementsLoading, setMovementsLoading] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<{ type: 'error' | 'info' | 'success'; text: string } | null>(null);
+  const [bulkLoadingBrandId, setBulkLoadingBrandId] = useState<string | null>(null);
+  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
+  const [pendingPinAction, setPendingPinAction] = useState<(() => Promise<void>) | null>(null);
 
   const openMovementHistory = async (prod: ProductItem) => {
     setMovementProduct(prod);
@@ -185,9 +221,106 @@ export default function InventoryManager({ initialProducts, initialBrands, categ
     const nameMatch = (p.name || '').toLowerCase().includes(q) ||
       (p.master_product?.name || '').toLowerCase().includes(q) ||
       (p.hindi_name || '').toLowerCase().includes(q) ||
+      (p.subgroup?.name || '').toLowerCase().includes(q) ||
+      (p.subgroup?.hindi_name || '').toLowerCase().includes(q) ||
       (p.sub_group || '').toLowerCase().includes(q);
     return nameMatch;
   });
+
+  const getProductSubgroupLabel = (p: ProductItem) => {
+    if (language === 'hi') {
+      return p.subgroup?.hindi_name || p.subgroup?.name || p.sub_group || 'अन्य';
+    }
+    return p.subgroup?.name || p.sub_group || 'General';
+  };
+
+  const selectedIdsList = Object.entries(selectedProductIds)
+    .filter(([, v]) => v)
+    .map(([id]) => id);
+
+  const toggleSelectProduct = (id: string) => {
+    setSelectedProductIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const submitBulkMove = async () => {
+    if (selectedIdsList.length === 0 || !moveTargetBrandId) return;
+    if (!moveTargetSubgroupId && !moveNewSubgroupName.trim()) {
+      setStatusNotice({
+        type: 'error',
+        text: language === 'hi' ? 'लक्ष्य समूह चुनें या नया नाम लिखें' : 'Select a target subgroup or enter a new subgroup name.',
+      });
+      return;
+    }
+
+    const executeMove = async () => {
+      setIsBulkMoving(true);
+      try {
+        const res = await fetch('/api/distributor/inventory/bulk-move', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            productIds: selectedIdsList,
+            targetBrandId: moveTargetBrandId,
+            ...(moveNewSubgroupName.trim()
+              ? { targetSubgroupName: moveNewSubgroupName.trim() }
+              : { targetSubgroupId: moveTargetSubgroupId }),
+          }),
+        });
+        const data = await res.json();
+        if (res.status === 423 || data?.requiresPinVerification) {
+          setPendingPinAction(() => executeMove);
+          setIsPinModalOpen(true);
+          return;
+        }
+        if (!res.ok) {
+          setStatusNotice({ type: 'error', text: data.error || 'Move failed' });
+          return;
+        }
+        // Refresh local products and subgroup options without altering stock_qty
+        const nextSubgroup = {
+          id: data.targetSubgroupId as string,
+          brand_id: data.targetBrandId as string,
+          name: data.targetSubgroupName as string,
+        };
+        setSubgroups((prev) =>
+          prev.some((s) => s.id === nextSubgroup.id) ? prev : [...prev, nextSubgroup]
+        );
+        const targetBrandObj = brands.find((b) => b.id === data.targetBrandId) || null;
+        const selectedSet = new Set(selectedIdsList);
+        setProducts((prev) =>
+          prev.map((prod) =>
+            selectedSet.has(prod.id)
+              ? {
+                  ...prod,
+                  brand_id: data.targetBrandId,
+                  brand: targetBrandObj || prod.brand,
+                  subgroup_id: data.targetSubgroupId,
+                  sub_group: data.targetSubgroupName,
+                  subgroup: { id: data.targetSubgroupId, name: data.targetSubgroupName },
+                }
+              : prod
+          )
+        );
+        setSelectedProductIds({});
+        setShowBulkMoveModal(false);
+        setMoveNewSubgroupName('');
+        setStatusNotice({
+          type: 'success',
+          text:
+            language === 'hi'
+              ? `${data.movedCount} आइटम सफलतापूर्वक बदले गए`
+              : `Moved ${data.movedCount} item(s) to ${data.targetBrandName} / ${data.targetSubgroupName}.`,
+        });
+      } catch (err) {
+        console.error('Bulk move error:', err);
+        setStatusNotice({ type: 'error', text: 'Failed to move selected items.' });
+      } finally {
+        setIsBulkMoving(false);
+      }
+    };
+
+    await executeMove();
+  };
 
   // Toggle in-stock status
   const toggleStock = async (product: ProductItem) => {
@@ -209,24 +342,112 @@ export default function InventoryManager({ initialProducts, initialBrands, categ
     }
   };
 
-  // Quick edit rate
-  const updateRate = async (product: ProductItem, newRupees: number) => {
-    const newPaise = Math.round(newRupees * 100);
+  // Toggle retailer catalog visibility (per item)
+  const toggleVisibility = async (product: ProductItem) => {
+    const newVisibility = !product.visible_to_retailers;
+    if (newVisibility && product.rate_paise <= 0) {
+      setStatusNotice({
+        type: 'error',
+        text:
+          language === 'hi'
+            ? 'रिटेलर को दिखाने से पहले उत्पाद का विक्रय मूल्य दर्ज करें।'
+            : 'Set a selling price (PTR) before making this item visible to retailers.',
+      });
+      return;
+    }
+
     setLoadingId(product.id);
+    setStatusNotice(null);
     try {
       const res = await fetch('/api/distributor/inventory', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tenantProductId: product.id, ratePaise: newPaise }),
+        body: JSON.stringify({ tenantProductId: product.id, visibleToRetailers: newVisibility }),
       });
+      const data = await res.json();
       if (res.ok) {
         setProducts((prev) =>
-          prev.map((item) => (item.id === product.id ? { ...item, rate_paise: newPaise } : item))
+          prev.map((item) =>
+            item.id === product.id ? { ...item, visible_to_retailers: newVisibility } : item
+          )
         );
+      } else {
+        setStatusNotice({ type: 'error', text: data.error || 'Failed to update visibility' });
       }
     } finally {
       setLoadingId(null);
     }
+  };
+
+  // Bulk per-brand catalog visibility switch
+  const toggleBrandVisibility = async (brand: Brand, targetVisible: boolean) => {
+    setBulkLoadingBrandId(brand.id);
+    setStatusNotice(null);
+    try {
+      const res = await fetch('/api/distributor/inventory', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brandId: brand.id, visibleToRetailers: targetVisible }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        const updatedSet = new Set<string>(data.updatedIds || []);
+        setProducts((prev) =>
+          prev.map((item) =>
+            updatedSet.has(item.id)
+              ? { ...item, visible_to_retailers: targetVisible }
+              : item
+          )
+        );
+        if (targetVisible && data.skippedNoPriceCount > 0) {
+          setStatusNotice({
+            type: 'info',
+            text:
+              language === 'hi'
+                ? `${data.updatedCount} उत्पाद दिखाए गए। बिना विक्रय मूल्य वाले ${data.skippedNoPriceCount} उत्पाद छिपे हुए हैं।`
+                : `Shown ${data.updatedCount} items. ${data.skippedNoPriceCount} item(s) without a selling price remain hidden.`,
+          });
+        }
+      } else {
+        setStatusNotice({ type: 'error', text: data.error || 'Failed to update brand visibility' });
+      }
+    } finally {
+      setBulkLoadingBrandId(null);
+    }
+  };
+
+  // Quick edit rate
+  const updateRate = async (product: ProductItem, newRupees: number) => {
+    const newPaise = Math.round(newRupees * 100);
+    if (newPaise === product.rate_paise) return;
+
+    const performUpdate = async () => {
+      setLoadingId(product.id);
+      try {
+        const res = await fetch('/api/distributor/inventory', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenantProductId: product.id, ratePaise: newPaise }),
+        });
+        const data = await res.json();
+        if (res.status === 403 && data.requiresPinVerification) {
+          setPendingPinAction(() => performUpdate);
+          setIsPinModalOpen(true);
+          return;
+        }
+        if (res.ok) {
+          setProducts((prev) =>
+            prev.map((item) => (item.id === product.id ? { ...item, rate_paise: newPaise } : item))
+          );
+        } else {
+          setStatusNotice({ type: 'error', text: data.error || 'Failed to update rate' });
+        }
+      } finally {
+        setLoadingId(null);
+      }
+    };
+
+    await performUpdate();
   };
 
   // Add Brand submit
@@ -311,18 +532,26 @@ export default function InventoryManager({ initialProducts, initialBrands, categ
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 w-full md:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <button
             onClick={() => setShowAddBrandModal(true)}
-            className="flex-1 md:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors shadow-xs"
+            className="flex-1 md:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4 text-[#17307A]" />
             <span>{t('addBrand')}</span>
           </button>
 
           <a
+            href="/d/inward/import"
+            className="flex-1 md:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-orange-50 border border-orange-200 text-[#F58220] text-xs font-bold hover:bg-orange-100 transition-colors shadow-xs"
+          >
+            <FileText className="w-4 h-4" />
+            <span>{language === 'hi' ? 'सप्लायर बिल आयात' : 'Inward Invoice'}</span>
+          </a>
+
+          <a
             href="/d/inventory/import"
-            className="flex-1 md:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors shadow-xs"
+            className="flex-1 md:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors shadow-xs"
           >
             <Upload className="w-4 h-4 text-slate-500" />
             <span>{t('importCsv')}</span>
@@ -330,13 +559,31 @@ export default function InventoryManager({ initialProducts, initialBrands, categ
 
           <button
             onClick={() => setShowAddItemDrawer(true)}
-            className="flex-1 md:flex-none flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#17307A] text-white text-xs font-semibold hover:bg-[#17307A]/90 transition-colors shadow-sm"
+            className="flex-1 md:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#17307A] text-white text-xs font-semibold hover:bg-[#17307A]/90 transition-colors shadow-sm cursor-pointer"
           >
             <PackagePlus className="w-4 h-4 text-[#F58220]" />
             <span>{t('addItem')}</span>
           </button>
         </div>
       </div>
+
+      {statusNotice && (
+        <div
+          className={`p-3 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 ${
+            statusNotice.type === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              : 'bg-blue-50 border-blue-200 text-blue-900'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{statusNotice.text}</span>
+          </div>
+          <button type="button" onClick={() => setStatusNotice(null)} className="font-bold px-1">
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Top 3 Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -346,7 +593,9 @@ export default function InventoryManager({ initialProducts, initialBrands, categ
             {formatPaise(totalStockValue)}
           </div>
           <div className="text-[11px] text-slate-400 mt-1">
-            {language === 'hi' ? '८० थोक उत्पादों का कुल भंडार' : 'Across 80 catalog lines'}
+            {language === 'hi'
+              ? `${products.length} थोक उत्पादों का कुल भंडार`
+              : `Across ${products.length} catalog lines`}
           </div>
         </div>
 
@@ -429,9 +678,13 @@ export default function InventoryManager({ initialProducts, initialBrands, categ
           .filter((b) => selectedBrandFilter === 'ALL' || selectedBrandFilter === b.id)
           .map((brand) => {
             const theme = BRAND_THEMES[brand.name] || { bg: 'bg-slate-700', text: 'text-white', initial: brand.name.slice(0, 2).toUpperCase() };
+            const allBrandProducts = products.filter((p) => p.brand_id === brand.id);
             const brandProducts = searchFilteredProducts.filter((p) => p.brand_id === brand.id);
             const isExpanded = expandedBrands[brand.id] ?? false;
             const brandOosCount = brandProducts.filter((p) => !p.in_stock_flag || p.stock_qty <= 0).length;
+            const visibleBrandCount = allBrandProducts.filter((p) => p.visible_to_retailers).length;
+            const allBrandVisible = allBrandProducts.length > 0 && visibleBrandCount === allBrandProducts.length;
+            const isBulkBusy = bulkLoadingBrandId === brand.id;
 
             return (
               <div
@@ -441,18 +694,24 @@ export default function InventoryManager({ initialProducts, initialBrands, categ
                 {/* Accordion Header */}
                 <div
                   onClick={() => toggleBrandAccordion(brand.id)}
-                  className="p-4 flex items-center justify-between cursor-pointer hover:bg-slate-50/80 transition-colors"
+                  className="p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-2 cursor-pointer hover:bg-slate-50/80 transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-10 h-10 rounded-xl ${theme.bg} ${theme.text} font-bold text-sm flex items-center justify-center shrink-0 shadow-xs`}>
+                    <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${theme.bg} ${theme.text} font-bold text-xs sm:text-sm flex items-center justify-center shrink-0 shadow-xs`}>
                       {theme.initial}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-base font-bold text-[#17307A] truncate">
+                      <div className="text-sm sm:text-base font-bold text-[#17307A] truncate">
                         {getBrandDisplayName(brand)}
                       </div>
-                      <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
+                      <div className="text-[11px] sm:text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                         <span>{brandProducts.length} {t('productCount')}</span>
+                        <span>•</span>
+                        <span className="font-semibold text-[#17307A]">
+                          {language === 'hi'
+                            ? `${visibleBrandCount} / ${allBrandProducts.length} दृश्य`
+                            : `${visibleBrandCount} / ${allBrandProducts.length} visible`}
+                        </span>
                         <span>•</span>
                         <span className={brandOosCount > 0 ? 'text-rose-600 font-semibold' : 'text-emerald-600'}>
                           {brandOosCount > 0 ? `${brandOosCount} ${t('outOfStock')}` : t('inStock')}
@@ -461,10 +720,41 @@ export default function InventoryManager({ initialProducts, initialBrands, categ
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2 sm:gap-3 ml-auto" onClick={(e) => e.stopPropagation()}>
+                    {/* Bulk Brand Visibility Switch */}
                     <button
                       type="button"
-                      className="p-1 rounded-lg text-slate-400 hover:text-slate-600"
+                      role="switch"
+                      aria-checked={allBrandVisible}
+                      disabled={isBulkBusy || allBrandProducts.length === 0}
+                      onClick={() => toggleBrandVisibility(brand, !allBrandVisible)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                        allBrandVisible
+                          ? 'bg-blue-50 text-[#17307A] border-blue-200 hover:bg-blue-100'
+                          : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
+                      }`}
+                      title={
+                        language === 'hi'
+                          ? 'इस ब्रांड के सभी उत्पाद दिखाएं या छिपाएं'
+                          : 'Show or hide all items of this brand'
+                      }
+                    >
+                      {allBrandVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      <span>
+                        {allBrandVisible
+                          ? language === 'hi'
+                            ? 'सभी छिपाएं'
+                            : 'Hide All'
+                          : language === 'hi'
+                          ? 'सभी दिखाएं'
+                          : 'Show All'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleBrandAccordion(brand.id)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
                     >
                       {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
                     </button>
@@ -472,92 +762,121 @@ export default function InventoryManager({ initialProducts, initialBrands, categ
                 </div>
 
                 {/* Accordion Expanded Body */}
-                {isExpanded && (
+                {isExpanded && (() => {
+                  // Group brand products into subgroup sections
+                  const subgroupGroupsMap = new Map<string, ProductItem[]>();
+                  for (const p of brandProducts) {
+                    const sgLabel = getProductSubgroupLabel(p);
+                    if (!subgroupGroupsMap.has(sgLabel)) subgroupGroupsMap.set(sgLabel, []);
+                    subgroupGroupsMap.get(sgLabel)!.push(p);
+                  }
+                  const subgroupSections = Array.from(subgroupGroupsMap.entries()).sort(([a], [b]) => {
+                    const isGenA = a === 'General' || a === 'अन्य';
+                    const isGenB = b === 'General' || b === 'अन्य';
+                    if (isGenA && !isGenB) return 1;
+                    if (!isGenA && isGenB) return -1;
+                    return a.localeCompare(b);
+                  });
+
+                  return (
                   <div className="border-t border-slate-200">
                     {brandProducts.length === 0 ? (
                       <div className="p-8 text-center text-xs text-slate-400">
                         {language === 'hi' ? 'इस खोज के लिए कोई उत्पाद नहीं मिला' : 'No products found matching this filter.'}
                       </div>
                     ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-                            <tr>
-                              <th className="p-3.5 pl-4">{t('productName')}</th>
-                              <th className="p-3.5">{t('subGroup')}</th>
-                              <th className="p-3.5 text-right">{t('mrp')}</th>
-                              <th className="p-3.5 text-right">{t('unitRate')}</th>
-                              <th className="p-3.5 text-right">{t('stockAvailable')}</th>
-                              <th className="p-3.5 text-center">{t('dailyQuota')}</th>
-                              <th className="p-3.5 text-center pr-4">{t('actions')}</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {brandProducts.map((p) => {
-                              const mrp = p.mrp_paise || p.master_product?.mrp_paise || p.rate_paise;
-                              const baseUnit = p.base_unit || p.master_product?.base_unit || 'unit';
-                              const orderUnit = p.default_order_unit || p.master_product?.default_order_unit || baseUnit;
-                              const isInStock = p.in_stock_flag && p.stock_qty > 0;
+                      <>
+                        {/* Mobile Cards View (< md) */}
+                        <div className="md:hidden">
+                          {subgroupSections.map(([sgLabel, sgItems]) => (
+                            <div key={sgLabel} className="divide-y divide-slate-100">
+                              <div className="px-3.5 py-2 bg-slate-50 border-y border-slate-200 flex items-center justify-between">
+                                <span className="text-xs font-extrabold text-[#17307A]">{sgLabel}</span>
+                                <span className="text-[11px] font-semibold text-slate-500">
+                                  {sgItems.length}
+                                </span>
+                              </div>
+                              {sgItems.map((p) => {
+                                const mrp = p.mrp_paise || p.master_product?.mrp_paise || p.rate_paise;
+                                const baseUnit = p.base_unit || p.master_product?.base_unit || 'unit';
+                                const orderUnit = p.default_order_unit || p.master_product?.default_order_unit || baseUnit;
+                                const isInStock = p.in_stock_flag && p.stock_qty > 0;
+                                const noSellingPrice = p.rate_paise <= 0;
+                                const isChecked = Boolean(selectedProductIds[p.id]);
 
-                              return (
-                                <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
-                                  <td className="p-3.5 pl-4">
-                                    <div className="font-bold text-slate-900 text-sm">
-                                      {getProductName(p)}
-                                    </div>
-                                    <div className="text-[11px] text-slate-400 mt-0.5">
-                                      {orderUnit !== baseUnit
-                                        ? `${formatUnit(orderUnit, 1, language)} (${formatUnit(baseUnit, 1, language)})`
-                                        : formatUnit(baseUnit, 1, language)}
-                                    </div>
-                                  </td>
-                                  <td className="p-3.5 text-slate-600">
-                                    {p.sub_group && (
-                                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium">
-                                        {p.sub_group}
-                                      </span>
-                                    )}
-                                  </td>
-                                  <td className="p-3.5 text-right text-slate-500 font-medium">
-                                    {formatPaise(mrp)}
-                                  </td>
-                                  <td className="p-3.5 text-right">
-                                    <div className="inline-flex items-center gap-1 font-bold text-slate-900">
-                                      <span>₹</span>
-                                      <input
-                                        type="number"
-                                        defaultValue={(p.rate_paise / 100).toFixed(2)}
-                                        onBlur={(e) => updateRate(p, parseFloat(e.target.value) || 0)}
-                                        className="w-20 text-right px-2 py-1 rounded border border-slate-200 focus:border-[#17307A] text-xs font-bold"
-                                      />
-                                    </div>
-                                  </td>
-                                  <td className="p-3.5 text-right font-semibold text-slate-800">
-                                    <div className="font-bold text-sm text-slate-900">{p.stock_qty.toLocaleString()}</div>
-                                    <div className="text-[11px] text-slate-400 font-normal">
-                                      {formatUnit(baseUnit, p.stock_qty, language)}
-                                    </div>
-                                  </td>
-                                  <td className="p-3.5 text-center text-slate-500">
-                                    {p.daily_max_limit ? (
-                                      <div>
-                                        <span className="font-medium text-slate-800">{p.daily_max_limit}</span>{' '}
-                                        <span className="text-[11px] text-slate-400">{formatUnit(baseUnit, p.daily_max_limit, language)}</span>
+                                return (
+                                  <div key={p.id} className="p-3.5 space-y-2.5 text-xs">
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="flex items-start gap-2.5 min-w-0">
+                                        <input
+                                          type="checkbox"
+                                          checked={isChecked}
+                                          onChange={() => toggleSelectProduct(p.id)}
+                                          className="mt-1 h-4 w-4 rounded border-slate-300 text-[#17307A] focus:ring-[#17307A]"
+                                        />
+                                        <div className="min-w-0">
+                                          <div className="font-bold text-slate-900 text-sm leading-snug">
+                                            {getProductName(p)}
+                                          </div>
+                                          <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-slate-500">
+                                            <span>
+                                              {orderUnit !== baseUnit
+                                                ? `${formatUnit(orderUnit, 1, language)} (${formatUnit(baseUnit, 1, language)})`
+                                                : formatUnit(baseUnit, 1, language)}
+                                            </span>
+                                            {typeof p.cost_per_base_unit_paise === 'number' && (
+                                              <span className="text-slate-600 font-semibold">
+                                                • {language === 'hi' ? 'लागत' : 'Cost'}: {formatPaise(p.cost_per_base_unit_paise)}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
                                       </div>
-                                    ) : (
-                                      t('unlimited')
-                                    )}
-                                  </td>
-                                  <td className="p-3.5 text-center pr-4">
-                                    <div className="inline-flex items-center gap-1.5">
+
+                                      <button
+                                        type="button"
+                                        onClick={() => openMovementHistory(p)}
+                                        className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 shrink-0"
+                                        title={language === 'hi' ? 'स्टॉक हलचल इतिहास' : 'View Stock Movements'}
+                                      >
+                                        <History className="w-4 h-4 text-[#17307A]" />
+                                      </button>
+                                    </div>
+
+                                    <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-lg p-2">
+                                      <div>
+                                        <div className="text-[10px] text-slate-400">{t('mrp')}</div>
+                                        <div className="font-semibold text-slate-700">{formatPaise(mrp)}</div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] text-slate-400">{t('unitRate')}</div>
+                                        <div className="inline-flex items-center gap-0.5 font-bold text-slate-900">
+                                          <span>₹</span>
+                                            <input
+                                              type="number"
+                                              defaultValue={(p.rate_paise / 100).toFixed(2)}
+                                              onBlur={(e) => updateRate(p, parseFloat(e.target.value) || 0)}
+                                              className="w-20 px-1.5 py-0.5 rounded border border-slate-300 bg-white text-xs font-bold"
+                                            />
+                                        </div>
+                                      </div>
+                                      <div className="text-right">
+                                        <div className="text-[10px] text-slate-400">{t('stockAvailable')}</div>
+                                        <div className="font-bold text-slate-900">
+                                          {p.stock_qty.toLocaleString()} {formatUnit(baseUnit, p.stock_qty, language)}
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center justify-between gap-2 pt-1">
                                       <button
                                         type="button"
                                         disabled={loadingId === p.id}
                                         onClick={() => toggleStock(p)}
-                                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                                           isInStock
-                                            ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
-                                            : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
+                                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                            : 'bg-rose-50 text-rose-700 border border-rose-200'
                                         }`}
                                       >
                                         {isInStock ? t('inStock') : t('outOfStock')}
@@ -565,23 +884,217 @@ export default function InventoryManager({ initialProducts, initialBrands, categ
 
                                       <button
                                         type="button"
-                                        onClick={() => openMovementHistory(p)}
-                                        className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
-                                        title={language === 'hi' ? 'स्टॉक हलचल इतिहास' : 'View Stock Movements'}
+                                        role="switch"
+                                        aria-checked={p.visible_to_retailers}
+                                        disabled={loadingId === p.id || (!p.visible_to_retailers && noSellingPrice)}
+                                        onClick={() => toggleVisibility(p)}
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                                          p.visible_to_retailers
+                                            ? 'bg-blue-50 text-[#17307A] border-blue-200'
+                                            : 'bg-slate-100 text-slate-600 border-slate-300'
+                                        }`}
                                       >
-                                        <History className="w-4 h-4 text-[#17307A]" />
+                                        {p.visible_to_retailers ? (
+                                          <Eye className="w-3.5 h-3.5 text-[#17307A]" />
+                                        ) : (
+                                          <EyeOff className="w-3.5 h-3.5 text-slate-500" />
+                                        )}
+                                        <span>
+                                          {!p.visible_to_retailers && noSellingPrice
+                                            ? language === 'hi'
+                                              ? 'पहले मूल्य दर्ज करें'
+                                              : 'Set PTR first'
+                                            : p.visible_to_retailers
+                                            ? language === 'hi'
+                                              ? 'कैटलॉग में दृश्य'
+                                              : 'Shown to Retailers'
+                                            : language === 'hi'
+                                            ? 'कैटलॉग से छिपा'
+                                            : 'Hidden'}
+                                        </span>
                                       </button>
                                     </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Desktop Table View (md+) */}
+                        <div className="hidden md:block overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                              <tr>
+                                <th className="p-3.5 pl-4 w-9" />
+                                <th className="p-3.5">{t('productName')}</th>
+                                <th className="p-3.5">{t('subGroup')}</th>
+                                <th className="p-3.5 text-right">{t('mrp')}</th>
+                                <th className="p-3.5 text-right">{t('unitRate')}</th>
+                                <th className="p-3.5 text-right">{t('stockAvailable')}</th>
+                                <th className="p-3.5 text-center">{t('dailyQuota')}</th>
+                                <th className="p-3.5 text-center">
+                                  {language === 'hi' ? 'रिटेलर दृश्यता' : 'Retailer Catalog'}
+                                </th>
+                                <th className="p-3.5 text-center pr-4">{t('actions')}</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {subgroupSections.map(([sgLabel, sgItems]) => (
+                                <React.Fragment key={sgLabel}>
+                                  <tr className="bg-slate-50/90 border-y border-slate-200">
+                                    <td colSpan={9} className="px-4 py-2 text-xs font-extrabold text-[#17307A] tracking-wide">
+                                      {sgLabel} <span className="text-slate-400 font-semibold">({sgItems.length})</span>
+                                    </td>
+                                  </tr>
+                                  {sgItems.map((p) => {
+                                    const mrp = p.mrp_paise || p.master_product?.mrp_paise || p.rate_paise;
+                                    const baseUnit = p.base_unit || p.master_product?.base_unit || 'unit';
+                                    const orderUnit = p.default_order_unit || p.master_product?.default_order_unit || baseUnit;
+                                    const isInStock = p.in_stock_flag && p.stock_qty > 0;
+                                    const noSellingPrice = p.rate_paise <= 0;
+                                    const isChecked = Boolean(selectedProductIds[p.id]);
+
+                                    return (
+                                      <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
+                                        <td className="p-3.5 pl-4">
+                                          <input
+                                            type="checkbox"
+                                            checked={isChecked}
+                                            onChange={() => toggleSelectProduct(p.id)}
+                                            className="h-4 w-4 rounded border-slate-300 text-[#17307A] focus:ring-[#17307A]"
+                                          />
+                                        </td>
+                                        <td className="p-3.5">
+                                          <div className="font-bold text-slate-900 text-sm">
+                                            {getProductName(p)}
+                                          </div>
+                                          <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-2">
+                                            <span>
+                                              {orderUnit !== baseUnit
+                                                ? `${formatUnit(orderUnit, 1, language)} (${formatUnit(baseUnit, 1, language)})`
+                                                : formatUnit(baseUnit, 1, language)}
+                                            </span>
+                                            {typeof p.cost_per_base_unit_paise === 'number' && (
+                                              <span className="text-slate-600 font-semibold">
+                                                • {language === 'hi' ? 'लागत' : 'Cost'}: {formatPaise(p.cost_per_base_unit_paise)}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </td>
+                                        <td className="p-3.5 text-slate-600">
+                                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium">
+                                            {sgLabel}
+                                          </span>
+                                        </td>
+                                        <td className="p-3.5 text-right text-slate-500 font-medium">
+                                          {formatPaise(mrp)}
+                                        </td>
+                                        <td className="p-3.5 text-right">
+                                          <div className="inline-flex items-center gap-1 font-bold text-slate-900">
+                                            <span>₹</span>
+                                            <input
+                                              type="number"
+                                              defaultValue={(p.rate_paise / 100).toFixed(2)}
+                                              onBlur={(e) => updateRate(p, parseFloat(e.target.value) || 0)}
+                                              className="w-28 text-right px-2 py-1 rounded border border-slate-200 focus:border-[#17307A] text-xs font-bold"
+                                            />
+                                          </div>
+                                        </td>
+                                        <td className="p-3.5 text-right font-semibold text-slate-800">
+                                          <div className="font-bold text-sm text-slate-900">{p.stock_qty.toLocaleString()}</div>
+                                          <div className="text-[11px] text-slate-400 font-normal">
+                                            {formatUnit(baseUnit, p.stock_qty, language)}
+                                          </div>
+                                        </td>
+                                        <td className="p-3.5 text-center text-slate-500">
+                                          {p.daily_max_limit ? (
+                                            <div>
+                                              <span className="font-medium text-slate-800">{p.daily_max_limit}</span>{' '}
+                                              <span className="text-[11px] text-slate-400">{formatUnit(baseUnit, p.daily_max_limit, language)}</span>
+                                            </div>
+                                          ) : (
+                                            t('unlimited')
+                                          )}
+                                        </td>
+                                        <td className="p-3.5 text-center">
+                                          <button
+                                            type="button"
+                                            role="switch"
+                                            aria-checked={p.visible_to_retailers}
+                                            disabled={loadingId === p.id || (!p.visible_to_retailers && noSellingPrice)}
+                                            onClick={() => toggleVisibility(p)}
+                                            title={
+                                              !p.visible_to_retailers && noSellingPrice
+                                                ? language === 'hi'
+                                                  ? 'दिखाने से पहले विक्रय मूल्य दर्ज करें'
+                                                  : 'Set PTR before making visible'
+                                                : undefined
+                                            }
+                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                                              p.visible_to_retailers
+                                                ? 'bg-blue-50 text-[#17307A] border-blue-200 hover:bg-blue-100'
+                                                : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-slate-200'
+                                            }`}
+                                          >
+                                            {p.visible_to_retailers ? (
+                                              <Eye className="w-3.5 h-3.5 text-[#17307A]" />
+                                            ) : (
+                                              <EyeOff className="w-3.5 h-3.5 text-slate-500" />
+                                            )}
+                                            <span>
+                                              {!p.visible_to_retailers && noSellingPrice
+                                                ? language === 'hi'
+                                                  ? 'मूल्य शेष'
+                                                  : 'Set PTR'
+                                                : p.visible_to_retailers
+                                                ? language === 'hi'
+                                                  ? 'दृश्य'
+                                                  : 'Visible'
+                                                : language === 'hi'
+                                                ? 'छिपा'
+                                                : 'Hidden'}
+                                            </span>
+                                          </button>
+                                        </td>
+                                        <td className="p-3.5 text-center pr-4">
+                                          <div className="inline-flex items-center gap-1.5">
+                                            <button
+                                              type="button"
+                                              disabled={loadingId === p.id}
+                                              onClick={() => toggleStock(p)}
+                                              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                                                isInStock
+                                                  ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                                                  : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
+                                              }`}
+                                            >
+                                              {isInStock ? t('inStock') : t('outOfStock')}
+                                            </button>
+
+                                            <button
+                                              type="button"
+                                              onClick={() => openMovementHistory(p)}
+                                              className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                                              title={language === 'hi' ? 'स्टॉक हलचल इतिहास' : 'View Stock Movements'}
+                                            >
+                                              <History className="w-4 h-4 text-[#17307A]" />
+                                            </button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </React.Fragment>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
                     )}
                   </div>
-                )}
+                  );
+                })()}
               </div>
             );
           })}
@@ -913,6 +1426,164 @@ export default function InventoryManager({ initialProducts, initialBrands, categ
           </div>
         </div>
       )}
+
+      {selectedIdsList.length > 0 && (
+        <div className="sticky bottom-4 z-30 bg-[#17307A] text-white rounded-xl shadow-lg p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs sm:text-sm font-bold">
+            {language === 'hi'
+              ? `${selectedIdsList.length} चयनित आइटम`
+              : `${selectedIdsList.length} item(s) selected`}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedProductIds({})}
+              className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer"
+            >
+              {language === 'hi' ? 'साफ़ करें' : 'Clear'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMoveTargetBrandId(brands[0]?.id || '');
+                setMoveTargetSubgroupId('');
+                setMoveNewSubgroupName('');
+                setShowBulkMoveModal(true);
+              }}
+              className="px-3.5 py-1.5 rounded-lg bg-[#F58220] hover:bg-orange-500 text-white text-xs font-bold cursor-pointer"
+            >
+              {language === 'hi'
+                ? 'चयनित आइटम अन्य ब्रांड या समूह में भेजें'
+                : 'Move selected to another brand or subgroup'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showBulkMoveModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 max-w-md w-full shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-[#17307A]">
+                {language === 'hi'
+                  ? 'ब्रांड एवं समूह बदलें'
+                  : 'Move Selected Items'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowBulkMoveModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <p className="text-slate-600">
+                {language === 'hi'
+                  ? 'चयनित उत्पादों का ब्रांड व उप-समूह बदलेगा; स्टॉक मात्रा अपरिवर्तित रहेगी।'
+                  : `Moving ${selectedIdsList.length} item(s). Stock quantities remain unchanged.`}
+              </p>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {language === 'hi' ? 'लक्ष्य ब्रांड' : 'Target Brand'}
+                </label>
+                <select
+                  value={moveTargetBrandId}
+                  onChange={(e) => {
+                    setMoveTargetBrandId(e.target.value);
+                    setMoveTargetSubgroupId('');
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                >
+                  {brands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {getBrandDisplayName(b)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {language === 'hi' ? 'मौजूदा उप-समूह चुनें' : 'Select Existing Subgroup'}
+                </label>
+                <select
+                  value={moveTargetSubgroupId}
+                  onChange={(e) => setMoveTargetSubgroupId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                >
+                  <option value="">
+                    {language === 'hi' ? '— नीचे नया लिखें या चुनें —' : '— Select subgroup or enter new below —'}
+                  </option>
+                  {subgroups
+                    .filter((s) => s.brand_id === moveTargetBrandId)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {language === 'hi' && s.hindi_name ? s.hindi_name : s.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {language === 'hi' ? 'या नया उप-समूह नाम' : 'Or Create New Subgroup'}
+                </label>
+                <input
+                  type="text"
+                  value={moveNewSubgroupName}
+                  onChange={(e) => setMoveNewSubgroupName(e.target.value)}
+                  placeholder={language === 'hi' ? 'नया समूह लिखें' : 'e.g. Good Day'}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowBulkMoveModal(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                {language === 'hi' ? 'रद्द करें' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={isBulkMoving}
+                onClick={submitBulkMove}
+                className="px-4 py-2 rounded-xl bg-[#17307A] hover:bg-[#17307A]/90 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {isBulkMoving
+                  ? language === 'hi'
+                    ? 'स्थानांतरण जारी...'
+                    : 'Moving...'
+                  : language === 'hi'
+                  ? 'स्थान बदलें'
+                  : 'Confirm Move'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <PinUnlockModal
+        isOpen={isPinModalOpen}
+        sensitiveAction
+        onCancel={() => {
+          setIsPinModalOpen(false);
+          setPendingPinAction(null);
+        }}
+        onSuccess={async () => {
+          setIsPinModalOpen(false);
+          if (pendingPinAction) {
+            const fn = pendingPinAction;
+            setPendingPinAction(null);
+            await fn();
+          }
+        }}
+      />
     </div>
   );
 }

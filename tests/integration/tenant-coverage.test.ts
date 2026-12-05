@@ -54,6 +54,13 @@ describe('Tenant Isolation Complete Coverage & Automated Regression Guard', () =
       'GstVerification',
       'Brand',
       'FestivalSuggestion',
+      'Supplier',
+      'SupplierInvoice',
+      'SupplierInvoiceLine',
+      'SupplierItemAlias',
+      'BrandSubgroup',
+      'SupplierPrefixRule',
+      'SupplierLayoutVersion',
     ];
 
     const uncoveredModels = modelsWithTenantId.filter(

@@ -109,6 +109,21 @@ enum StockMovementReason {
   RESERVATION
   RELEASE
   IMPORT
+  PURCHASE_INWARD
+  PURCHASE_REVERSAL
+}
+
+enum SupplierInvoiceStatus {
+  DRAFT
+  COMMITTED
+  REVERSED
+}
+
+enum SupplierLineStatus {
+  MATCHED
+  NEW_ITEM
+  NEEDS_REVIEW
+  SKIPPED
 }
 
 enum SchemeType {
@@ -220,6 +235,13 @@ model Tenant {
   tenant_plan            TenantPlan?
   usage_counters         UsageCounter[]
   festival_suggestions   FestivalSuggestion[]
+  suppliers              Supplier[]
+  supplier_invoices      SupplierInvoice[]
+  supplier_invoice_lines SupplierInvoiceLine[]
+  supplier_item_aliases  SupplierItemAlias[]
+  brand_subgroups        BrandSubgroup[]
+  supplier_prefix_rules  SupplierPrefixRule[]
+  supplier_layout_versions SupplierLayoutVersion[]
 
   @@map("tenants")
 }
@@ -415,47 +437,86 @@ model Brand {
   created_at  DateTime        @default(now())
   updated_at  DateTime        @updatedAt
 
-  tenant          Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  tenant_products TenantProduct[]
+  tenant                 Tenant                 @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  subgroups              BrandSubgroup[]
+  tenant_products        TenantProduct[]
+  supplier_invoice_lines SupplierInvoiceLine[]
+  default_for_suppliers  Supplier[]             @relation("SupplierDefaultBrand")
+  prefix_rule_overrides  SupplierPrefixRule[]   @relation("PrefixRuleBrandOverride")
 
   @@unique([tenant_id, name])
   @@index([tenant_id])
   @@map("brands")
 }
 
+model BrandSubgroup {
+  id                     String                @id @default(cuid())
+  tenant_id              String
+  brand_id               String
+  name                   String
+  normalized_name        String
+  hindi_name             String?
+  sort_order             Int                   @default(0)
+  is_active              Boolean               @default(true)
+  created_at             DateTime              @default(now())
+  updated_at             DateTime              @updatedAt
+
+  tenant                 Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  brand                  Brand                 @relation(fields: [brand_id], references: [id], onDelete: Cascade)
+  tenant_products        TenantProduct[]
+  prefix_rules           SupplierPrefixRule[]
+  supplier_invoice_lines SupplierInvoiceLine[]
+
+  @@unique([tenant_id, brand_id, normalized_name])
+  @@index([tenant_id, brand_id])
+  @@map("brand_subgroups")
+}
+
 model TenantProduct {
   id                   String          @id @default(cuid())
   tenant_id            String
   brand_id             String?
-  sub_group            String?         // Optional sub-group e.g. "Namkeen", "Chips", "Biscuits", "Edible Oil"
+  subgroup_id          String?
+  sub_group            String?         // Display cache synced from BrandSubgroup.name
   master_product_id    String?
-  name                 String?         // Tenant-defined product name (if not using master product)
+  name                 String?         // Tenant-defined product name (owner reference / internal)
+  display_name         String?         // Cleaned shop-facing name for retailers
   hindi_name           String?
   mrp_paise            Int?
-  base_unit            String?         // e.g. "packet", "piece", "gram", "ml"
+  packets_per_unit     Int?
+  extra_pack_info      String?         // Optional extra pack descriptor (e.g. "220 pc per jar")
+  base_unit            String?         // e.g. "packet", "jar", "piece", "gram", "ml"
   default_order_unit   String?         // e.g. "carton", "box", "bag"
   unit_chain_json      String?         // Unit steps JSON
   rate_paise           Int             // PTR (Price To Retailer) e.g. 11800 (₹118.00)
   stock_qty            Int             @default(0) // Stored strictly as positive integer in BASE unit
   in_stock_flag        Boolean         @default(true)
   daily_max_limit      Int?            // Null = unlimited, or integer in base units
-  is_new               Boolean         @default(false)
-  new_until_date       DateTime?
-  is_visible           Boolean         @default(true)
-  attributes_override  String          @default("{}")
-  created_at           DateTime        @default(now())
-  updated_at           DateTime        @updatedAt
+  is_new                   Boolean               @default(false)
+  new_until_date           DateTime?
+  is_visible               Boolean               @default(true)
+  visible_to_retailers     Boolean               @default(true)
+  cost_per_base_unit_paise Int?
+  last_cost_updated_at     DateTime?
+  attributes_override      String                @default("{}")
+  created_at               DateTime              @default(now())
+  updated_at               DateTime              @updatedAt
 
-  tenant               Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  brand                Brand?          @relation(fields: [brand_id], references: [id], onDelete: SetNull)
-  master_product       MasterProduct?  @relation(fields: [master_product_id], references: [id], onDelete: SetNull)
-  aliases              ProductAlias[]
-  stock_movements      StockMovement[]
-  order_lines          OrderLine[]
-  rate_overrides       RateOverride[]
-  scheme_products      SchemeProduct[]
+  tenant                   Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  brand                    Brand?                @relation(fields: [brand_id], references: [id], onDelete: SetNull)
+  subgroup                 BrandSubgroup?        @relation(fields: [subgroup_id], references: [id], onDelete: SetNull)
+  master_product           MasterProduct?        @relation(fields: [master_product_id], references: [id], onDelete: SetNull)
+  aliases                  ProductAlias[]
+  stock_movements          StockMovement[]
+  order_lines              OrderLine[]
+  rate_overrides           RateOverride[]
+  scheme_products          SchemeProduct[]
+  matched_invoice_lines    SupplierInvoiceLine[] @relation("MatchedProduct")
+  committed_invoice_lines  SupplierInvoiceLine[] @relation("CommittedProduct")
+  supplier_aliases         SupplierItemAlias[]
 
   @@index([tenant_id, brand_id])
+  @@index([tenant_id, subgroup_id])
   @@index([tenant_id])
   @@map("tenant_products")
 }
@@ -1163,4 +1224,202 @@ model FestivalSuggestion {
 
   @@index([tenant_id, start_date, end_date])
   @@map("festival_suggestions")
+}
+
+// ----------------------------------------------------
+// INWARD SUPPLIER INVOICE IMPORT
+// ----------------------------------------------------
+
+model Supplier {
+  id                     String                  @id @default(cuid())
+  tenant_id              String
+  name                   String                  // Label typed by owner
+  default_brand_id       String?                 // Default Brand supplied (null only when multi_brand = true)
+  multi_brand            Boolean                 @default(false) // Sells several brands; brand resolved strictly from prefix overrides
+  is_multi_brand         Boolean                 @default(false)
+  template_key           String                  @default("LAYOUT_A_EXPLICIT") // Last used layout key
+  brand_prefix_map_json  String                  @default("{}") // Legacy compatibility snapshot
+  brand_margin_map_json  String                  @default("{}") // JSON map of brandId -> marginPercent
+  abbreviations_json     String                  @default("{}") // Per-supplier abbreviation dictionary (e.g. GD -> Good Day)
+  csv_column_map_json    String                  @default("{}") // Legacy/CSV map
+  page_config_json       String                  @default("{}") // Configurable per-template page rules
+  default_margin_percent Float?                  // Optional default margin %
+  is_active              Boolean                 @default(true)
+  created_at             DateTime                @default(now())
+  updated_at             DateTime                @updatedAt
+
+  tenant                 Tenant                  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  default_brand          Brand?                  @relation("SupplierDefaultBrand", fields: [default_brand_id], references: [id], onDelete: SetNull)
+  invoices               SupplierInvoice[]
+  aliases                SupplierItemAlias[]
+  prefix_rules           SupplierPrefixRule[]
+  layout_versions        SupplierLayoutVersion[]
+
+  @@unique([tenant_id, name])
+  @@index([tenant_id])
+  @@map("suppliers")
+}
+
+model SupplierPrefixRule {
+  id                String         @id @default(cuid())
+  tenant_id         String
+  supplier_id       String
+  prefix            String
+  normalized_prefix String
+  subgroup_id       String?
+  brand_override_id String?
+  needs_review      Boolean        @default(false)
+  created_at        DateTime       @default(now())
+  updated_at        DateTime       @updatedAt
+
+  tenant            Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  supplier          Supplier       @relation(fields: [supplier_id], references: [id], onDelete: Cascade)
+  subgroup          BrandSubgroup? @relation(fields: [subgroup_id], references: [id], onDelete: SetNull)
+  brand_override    Brand?         @relation("PrefixRuleBrandOverride", fields: [brand_override_id], references: [id], onDelete: SetNull)
+
+  @@unique([tenant_id, supplier_id, normalized_prefix])
+  @@index([tenant_id, supplier_id])
+  @@map("supplier_prefix_rules")
+}
+
+model SupplierLayoutVersion {
+  id                    String            @id @default(cuid())
+  tenant_id             String
+  supplier_id           String
+  version_number        Int
+  base_template_key     String            // "LAYOUT_A_EXPLICIT" | "LAYOUT_B_EMBEDDED" | "GENERIC_TABULAR"
+  header_signature_json String            @default("[]")
+  column_map_json       String            @default("{}")
+  created_by_user_id    String?
+  created_at            DateTime          @default(now())
+
+  tenant                Tenant            @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  supplier              Supplier          @relation(fields: [supplier_id], references: [id], onDelete: Cascade)
+  invoices              SupplierInvoice[]
+
+  @@unique([tenant_id, supplier_id, version_number])
+  @@index([tenant_id, supplier_id])
+  @@map("supplier_layout_versions")
+}
+
+model SupplierInvoice {
+  id                         String                 @id @default(cuid())
+  tenant_id                  String
+  supplier_id                String
+  reference_number           String                 // Typed by owner
+  invoice_date               DateTime               // Owner-entered date (default today)
+  printed_table_total_paise  Int?                   // Nullable: NULL means Total row was not found
+  printed_total_quantity     Float?                 // Printed Total row quantity if present
+  table_fingerprint          String
+  status                     SupplierInvoiceStatus  @default(DRAFT)
+  template_key               String
+  detected_layout_key        String?
+  layout_version_id          String?
+  legacy_brand_model_warning Boolean                @default(false)
+  duplicate_copies_detected  Boolean                @default(false)
+  copies_count               Int                    @default(1)
+  checks_json                String                 @default("{}")
+  group_summary_json         String                 @default("[]")
+  ignored_empty_rows_count   Int                    @default(0)
+  ignored_rows_json          String                 @default("[]")
+  created_by_user_id         String?
+  committed_by_user_id       String?
+  committed_at               DateTime?
+  reversed_by_user_id        String?
+  reversed_at                DateTime?
+  created_at                 DateTime               @default(now())
+  updated_at                 DateTime               @updatedAt
+
+  tenant                     Tenant                 @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  supplier                   Supplier               @relation(fields: [supplier_id], references: [id], onDelete: Cascade)
+  layout_version             SupplierLayoutVersion? @relation(fields: [layout_version_id], references: [id], onDelete: SetNull)
+  lines                      SupplierInvoiceLine[]
+
+  @@unique([tenant_id, supplier_id, reference_number])
+  @@index([tenant_id, table_fingerprint])
+  @@index([tenant_id, status])
+  @@map("supplier_invoices")
+}
+
+model SupplierInvoiceLine {
+  id                                String             @id @default(cuid())
+  tenant_id                         String
+  invoice_id                        String
+  serial_no                         Int
+  supplier_item_code                String?
+  description_printed               String
+  display_name                      String?
+  brand_id                          String?
+  subgroup_id                       String?
+  detected_prefix                   String?
+  sub_group                         String?
+  pack_size                         String?
+  extra_pack_info                   String?            // Extra pack breakdown (e.g. "220 pc per jar")
+  packets_per_unit                  Int?
+  packets_confirmed                 Boolean            @default(false)
+  source_page_number                Int?
+  source_row_index                  Int?
+  empty_column_slots_json           String             @default("[]")
+  mrp_paise                         Int?
+  hsn_code                        String?            // Printed HSN reference only, never used in GST logic
+  batch_number                    String?            // Printed batch reference only
+  quantity_units                  Float
+  uom                             String
+  base_unit                       String             @default("packet")
+  quantity_base                   Int                @default(0)
+  rate_per_unit_paise             Int
+  base_value_paise                Int
+  discount_paise                  Int                @default(0)
+  discount_detail_json            String             @default("{}")
+  taxable_value_paise             Int
+  sgst_percent                    Float              @default(0)
+  sgst_paise                      Int                @default(0)
+  cgst_percent                    Float              @default(0)
+  cgst_paise                      Int                @default(0)
+  igst_percent                    Float              @default(0)
+  igst_paise                      Int                @default(0)
+  tax_text                        String?
+  gross_value_paise               Int
+  matched_product_id              String?
+  committed_product_id            String?
+  line_status                     SupplierLineStatus @default(NEEDS_REVIEW)
+  flags_json                      String             @default("[]")
+  computed_cost_per_base_unit_paise Int?
+  suggested_ptr_paise             Int?
+  target_ptr_paise                Int?
+  target_visible_to_retailers     Boolean            @default(false)
+  target_daily_max_limit          Int?
+  created_at                      DateTime           @default(now())
+  updated_at                      DateTime           @updatedAt
+
+  tenant                          Tenant             @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  invoice                         SupplierInvoice    @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
+  brand                           Brand?             @relation(fields: [brand_id], references: [id], onDelete: SetNull)
+  subgroup                        BrandSubgroup?     @relation(fields: [subgroup_id], references: [id], onDelete: SetNull)
+  matched_product                 TenantProduct?     @relation("MatchedProduct", fields: [matched_product_id], references: [id], onDelete: SetNull)
+  committed_product               TenantProduct?     @relation("CommittedProduct", fields: [committed_product_id], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id, invoice_id])
+  @@map("supplier_invoice_lines")
+}
+
+model SupplierItemAlias {
+  id                  String        @id @default(cuid())
+  tenant_id           String
+  supplier_id         String
+  match_key           String        // Normalized item code or cleaned description
+  match_type          String        // "CODE" | "DESCRIPTION"
+  raw_code            String?
+  cleaned_description String?
+  tenant_product_id   String
+  created_at          DateTime      @default(now())
+  updated_at          DateTime      @updatedAt
+
+  tenant              Tenant        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  supplier            Supplier      @relation(fields: [supplier_id], references: [id], onDelete: Cascade)
+  tenant_product      TenantProduct @relation(fields: [tenant_product_id], references: [id], onDelete: Cascade)
+
+  @@unique([tenant_id, supplier_id, match_type, match_key])
+  @@index([tenant_id, supplier_id])
+  @@map("supplier_item_aliases")
 }

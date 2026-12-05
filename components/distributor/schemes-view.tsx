@@ -24,6 +24,7 @@ interface SchemeProductInfo {
   productId: string;
   name: string;
   hindiName: string | null;
+  visibleToRetailers?: boolean;
   isTrigger: boolean;
   isReward: boolean;
 }
@@ -40,6 +41,8 @@ interface SchemeItem {
   isExpired: boolean;
   isUpcoming: boolean;
   applicationsCount: number;
+  hasHiddenProducts?: boolean;
+  hiddenProductNames?: string[];
   products: SchemeProductInfo[];
 }
 
@@ -50,6 +53,7 @@ interface ProductOption {
   rate_paise: number;
   mrp_paise: number | null;
   default_order_unit: string | null;
+  visible_to_retailers?: boolean;
 }
 
 export function SchemesView() {
@@ -876,7 +880,17 @@ export function SchemesView() {
                 schemes.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50/60 transition-colors">
                     <td className="p-3 font-bold text-slate-900 text-xs sm:text-sm">
-                      {s.name}
+                      <div>{s.name}</div>
+                      {s.hasHiddenProducts && (
+                        <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold">
+                          <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />
+                          <span>
+                            {language === 'hi'
+                              ? `छिपा उत्पाद शामिल — रिटेलर कैटलॉग से छिपी हुई: ${s.hiddenProductNames?.join(', ')}`
+                              : `Includes hidden item (${s.hiddenProductNames?.join(', ')}) — hidden from retailers`}
+                          </span>
+                        </div>
+                      )}
                     </td>
                     <td className="p-3 whitespace-nowrap">
                       <span

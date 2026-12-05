@@ -394,48 +394,68 @@ export default function OffersTab({
             </div>
           </div>
 
+          {/* Skipped unavailable items notice */}
+          {Boolean(lastOrder.skippedHiddenCount && lastOrder.skippedHiddenCount > 0) && (
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-medium flex items-center gap-2">
+              <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>
+                {language === 'hi'
+                  ? `आपके पिछले ऑर्डर के ${lastOrder.skippedHiddenCount} अनुपलब्ध उत्पाद इस सूची से हटा दिए गए हैं।`
+                  : `${lastOrder.skippedHiddenCount} unavailable item${lastOrder.skippedHiddenCount! > 1 ? 's' : ''} from your previous order ${lastOrder.skippedHiddenCount! > 1 ? 'were' : 'was'} skipped.`}
+              </span>
+            </div>
+          )}
+
           {/* Editable items list with live steppers */}
           <div className="divide-y divide-slate-100 py-1 text-xs max-h-56 overflow-y-auto pr-1">
-            {lastOrder.lines.map((line) => {
-              const currentQty = repeatOrderItems[line.tenant_product_id] ?? line.display_quantity;
-              return (
-                <div key={line.tenant_product_id} className="py-2.5 flex items-center justify-between gap-2">
-                  <div className="flex-1 min-w-0 pr-2">
-                    <div className="font-bold text-slate-800 truncate">{line.product_name}</div>
-                    <div className="text-[11px] text-slate-400">
-                      {formatPaise(line.price_paise)} / {line.order_unit_name}
+            {lastOrder.lines.length === 0 ? (
+              <div className="py-4 text-center text-slate-400">
+                {language === 'hi'
+                  ? 'इस पिछले ऑर्डर के कोई भी उत्पाद अभी उपलब्ध नहीं हैं।'
+                  : 'None of the items from your last order are currently available.'}
+              </div>
+            ) : (
+              lastOrder.lines.map((line) => {
+                const currentQty = repeatOrderItems[line.tenant_product_id] ?? line.display_quantity;
+                return (
+                  <div key={line.tenant_product_id} className="py-2.5 flex items-center justify-between gap-2">
+                    <div className="flex-1 min-w-0 pr-2">
+                      <div className="font-bold text-slate-800 truncate">{line.product_name}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {formatPaise(line.price_paise)} / {line.order_unit_name}
+                      </div>
+                    </div>
+
+                    {/* Stepper with live numbers */}
+                    <div className="flex items-center gap-2 bg-slate-100 rounded-xl p-1 shrink-0 border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => onUpdateRepeatQty(line.tenant_product_id, -1)}
+                        className="w-7 h-7 rounded-lg bg-white text-slate-700 flex items-center justify-center font-bold hover:bg-slate-200 transition-colors shadow-2xs active:scale-95"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <span className="w-7 text-center font-extrabold text-xs text-slate-900">
+                        {currentQty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onUpdateRepeatQty(line.tenant_product_id, 1)}
+                        className="w-7 h-7 rounded-lg bg-white text-slate-700 flex items-center justify-center font-bold hover:bg-slate-200 transition-colors shadow-2xs active:scale-95"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
                     </div>
                   </div>
-
-                  {/* Stepper with live numbers */}
-                  <div className="flex items-center gap-2 bg-slate-100 rounded-xl p-1 shrink-0 border border-slate-200">
-                    <button
-                      type="button"
-                      onClick={() => onUpdateRepeatQty(line.tenant_product_id, -1)}
-                      className="w-7 h-7 rounded-lg bg-white text-slate-700 flex items-center justify-center font-bold hover:bg-slate-200 transition-colors shadow-2xs active:scale-95"
-                    >
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    <span className="w-7 text-center font-extrabold text-xs text-slate-900">
-                      {currentQty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateRepeatQty(line.tenant_product_id, 1)}
-                      className="w-7 h-7 rounded-lg bg-white text-slate-700 flex items-center justify-center font-bold hover:bg-slate-200 transition-colors shadow-2xs active:scale-95"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
 
           {/* Primary Action Button */}
           <button
             type="button"
-            disabled={shop.hold_flag}
+            disabled={shop.hold_flag || lastOrder.lines.length === 0}
             onClick={onLoadRepeatOrder}
             className="touch-target w-full py-3.5 rounded-2xl bg-[#F58220] hover:bg-[#F58220]/95 text-white font-extrabold text-sm shadow-md shadow-orange-500/20 flex items-center justify-center gap-2 transition-all active:scale-[0.99] disabled:opacity-50"
           >

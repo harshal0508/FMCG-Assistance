@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { Role } from '@prisma/client';
 import { authenticateDistributorRequest } from '@/lib/services/guard';
+import { createBrandUnique } from '@/lib/services/supplier-invoice/subgroup-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,29 +36,18 @@ export async function POST(req: NextRequest) {
       tenantId = guard.tenantId || tenantId;
     }
 
-    // Check unique constraint: @@unique([tenant_id, name])
-    const existing = await prisma.brand.findFirst({
-      where: { tenant_id: tenantId, name: name.trim() },
-    });
-    if (existing) {
-      return NextResponse.json(
-        { error: `Brand "${name.trim()}" already exists for this distributor.` },
-        { status: 409 }
-      );
-    }
-
-    const brand = await prisma.brand.create({
-      data: {
-        tenant_id: tenantId,
-        name: name.trim(),
-        hindi_name: hindi_name?.trim() || null,
-        sort_order: typeof sort_order === 'number' ? sort_order : 0,
-        is_active: true,
-      },
+    const brand = await createBrandUnique(prisma, {
+      tenantId,
+      name,
+      hindiName: hindi_name || null,
+      sortOrder: typeof sort_order === 'number' ? sort_order : 0,
     });
 
     return NextResponse.json({ success: true, brand }, { status: 201 });
   } catch (err: any) {
+    if (err?.statusCode === 409 || err?.code === 'P2002') {
+      return NextResponse.json({ error: err.message || 'Brand already exists for this distributor.' }, { status: 409 });
+    }
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

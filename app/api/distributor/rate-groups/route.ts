@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
     });
 
     const products = await prisma.tenantProduct.findMany({
-      where: { tenant_id: tenantId, is_visible: true },
+      where: { tenant_id: tenantId },
       select: {
         id: true,
         name: true,

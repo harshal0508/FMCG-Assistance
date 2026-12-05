@@ -39,12 +39,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
     }
 
-    // 2. Find alternatives from same brand OR same category
+    // 2. Find alternatives from same brand OR same category (must be visible to retailers!)
     const candidates = await prisma.tenantProduct.findMany({
       where: {
         tenant_id: tenantId,
         id: { not: productId },
-        is_visible: true,
+        visible_to_retailers: true,
         OR: [
           { brand_id: original.brand_id },
           { master_product: { category_id: original.master_product?.category_id } },

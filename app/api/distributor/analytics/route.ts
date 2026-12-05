@@ -75,6 +75,7 @@ export async function GET(req: NextRequest) {
             tenant_product: {
               include: {
                 brand: true,
+                subgroup: true,
               },
             },
           },
@@ -187,23 +188,45 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    // 7. Brand Mix Distribution
-    const brandSalesMap = new Map<string, { id: string; name: string; revenuePaise: number }>();
+    // 7. Brand Mix & Subgroup Breakdown Distribution
+    const brandSalesMap = new Map<
+      string,
+      { id: string; name: string; revenuePaise: number; subgroupMap: Map<string, number> }
+    >();
     for (const order of orders) {
       for (const line of order.lines) {
         const brand = line.tenant_product?.brand;
         if (!brand) continue;
-        const lineTotal = line.price_paise_snapshot * line.display_quantity;
-        const existing = brandSalesMap.get(brand.id) || { id: brand.id, name: brand.name, revenuePaise: 0 };
-        existing.revenuePaise += Math.round(lineTotal);
+        const sgName =
+          line.tenant_product?.subgroup?.name ||
+          line.tenant_product?.sub_group ||
+          'General';
+        const lineTotal = Math.round(line.price_paise_snapshot * line.display_quantity);
+        const existing = brandSalesMap.get(brand.id) || {
+          id: brand.id,
+          name: brand.name,
+          revenuePaise: 0,
+          subgroupMap: new Map<string, number>(),
+        };
+        existing.revenuePaise += lineTotal;
+        existing.subgroupMap.set(sgName, (existing.subgroupMap.get(sgName) || 0) + lineTotal);
         brandSalesMap.set(brand.id, existing);
       }
     }
 
     const brandMix = Array.from(brandSalesMap.values())
       .map((b) => ({
-        ...b,
+        id: b.id,
+        name: b.name,
+        revenuePaise: b.revenuePaise,
         percentage: totalRevenuePaise > 0 ? Math.round((b.revenuePaise / totalRevenuePaise) * 100) : 0,
+        subgroups: Array.from(b.subgroupMap.entries())
+          .map(([sgName, rev]) => ({
+            name: sgName,
+            revenuePaise: rev,
+            percentage: b.revenuePaise > 0 ? Math.round((rev / b.revenuePaise) * 100) : 0,
+          }))
+          .sort((a, b2) => b2.revenuePaise - a.revenuePaise),
       }))
       .sort((a, b) => b.revenuePaise - a.revenuePaise);
 

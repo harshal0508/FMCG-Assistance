@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { prisma } from '@/lib/db/prisma';
 import { calculateOrderPricing } from '@/lib/services/pricing';
+import { getRetailerCatalogProducts, getRetailerVisibleSchemes } from '@/lib/services/retailer-catalog';
+import { generateShopToken } from '@/lib/services/token';
+import { GET as getRetailerOrders } from '@/app/api/retailer/orders/route';
+import { NextRequest } from 'next/server';
 
 describe('B9: Security & Retailer Data Isolation', () => {
   let tenantId: string;
@@ -92,6 +96,60 @@ describe('B9: Security & Retailer Data Isolation', () => {
       // Token must be strictly bound to this tenant
       expect(token.tenant_id).toBe(tenantId);
       expect(token.shop_id).toBe(shopId);
+    }
+  });
+
+  it('never leaks cost_per_base_unit_paise, supplier cost, or margin fields in retailer catalog, schemes, or orders', async () => {
+    // Ensure at least one product has cost_per_base_unit_paise populated
+    await prisma.tenantProduct.update({
+      where: { id: productId },
+      data: {
+        cost_per_base_unit_paise: 415,
+        last_cost_updated_at: new Date(),
+      },
+    });
+
+    const [catalog, schemes] = await Promise.all([
+      getRetailerCatalogProducts(tenantId),
+      getRetailerVisibleSchemes(tenantId),
+    ]);
+
+    expect(catalog.length).toBeGreaterThan(0);
+    const serializedCatalog = JSON.stringify(catalog).toLowerCase();
+    expect(serializedCatalog).not.toContain('cost_per_base_unit');
+    expect(serializedCatalog).not.toContain('cost_price');
+    expect(serializedCatalog).not.toContain('last_cost_updated');
+    expect(serializedCatalog).not.toContain('margin');
+
+    const serializedSchemes = JSON.stringify(schemes).toLowerCase();
+    expect(serializedSchemes).not.toContain('cost_per_base_unit');
+    expect(serializedSchemes).not.toContain('margin');
+
+    // Create a temporary token and verify /api/retailer/orders response has no cost fields
+    const gen = generateShopToken(1);
+    const createdToken = await prisma.shopToken.create({
+      data: {
+        tenant_id: tenantId,
+        shop_id: shopId,
+        token_hash: gen.tokenHash,
+        expires_at: gen.expiresAt,
+      },
+    });
+
+    try {
+      const req = new NextRequest(
+        `http://localhost:3000/api/retailer/orders?token=${encodeURIComponent(gen.rawToken)}`,
+        { method: 'GET' }
+      );
+      const res = await getRetailerOrders(req);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      const serializedOrders = JSON.stringify(body).toLowerCase();
+      expect(serializedOrders).not.toContain('cost_per_base_unit');
+      expect(serializedOrders).not.toContain('last_cost_updated');
+      expect(serializedOrders).not.toContain('supplier_id');
+    } finally {
+      await prisma.shopToken.delete({ where: { id: createdToken.id } });
     }
   });
 });

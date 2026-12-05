@@ -54,11 +54,18 @@ export interface WeekdayComparisonItem {
   revenuePaise: number;
 }
 
+export interface BrandMixSubgroupItem {
+  name: string;
+  revenuePaise: number;
+  percentage: number;
+}
+
 export interface BrandMixItem {
   id: string;
   name: string;
   revenuePaise: number;
   percentage: number;
+  subgroups?: BrandMixSubgroupItem[];
 }
 
 export interface AnalyticsData {
@@ -555,6 +562,20 @@ export default function AnalyticsView({ initialData }: Props) {
                       style={{ width: `${Math.min(100, Math.max(3, brand.percentage))}%` }}
                     />
                   </div>
+
+                  {/* Subgroup Breakdown inside each Brand */}
+                  {brand.subgroups && brand.subgroups.length > 0 && (
+                    <div className="pl-7 pt-1 space-y-1">
+                      {brand.subgroups.map((sg) => (
+                        <div key={sg.name} className="flex items-center justify-between text-[11px] text-slate-600">
+                          <span className="truncate font-medium">• {sg.name}</span>
+                          <span className="font-mono shrink-0">
+                            {formatPaise(sg.revenuePaise)} ({sg.percentage}%)
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))
             )}

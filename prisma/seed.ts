@@ -44,7 +44,14 @@ async function main() {
   await prisma.routeGroupArea.deleteMany({ where: { tenant_id: tenantId } });
   await prisma.routeGroup.deleteMany({ where: { tenant_id: tenantId } });
   await prisma.area.deleteMany({ where: { tenant_id: tenantId } });
+  await prisma.supplierItemAlias.deleteMany({ where: { tenant_id: tenantId } });
+  await prisma.supplierInvoiceLine.deleteMany({ where: { tenant_id: tenantId } });
+  await prisma.supplierInvoice.deleteMany({ where: { tenant_id: tenantId } });
+  await prisma.supplierLayoutVersion.deleteMany({ where: { tenant_id: tenantId } });
+  await prisma.supplierPrefixRule.deleteMany({ where: { tenant_id: tenantId } });
+  await prisma.supplier.deleteMany({ where: { tenant_id: tenantId } });
   await prisma.tenantProduct.deleteMany({ where: { tenant_id: tenantId } });
+  await prisma.brandSubgroup.deleteMany({ where: { tenant_id: tenantId } });
   await prisma.brand.deleteMany({ where: { tenant_id: tenantId } });
   const demoCatIds = (await prisma.category.findMany({ where: { tenant_id: tenantId }, select: { id: true } })).map(c => c.id);
   if (demoCatIds.length > 0) {
@@ -320,10 +327,50 @@ async function main() {
     { brand: 'SpiceCraft', subGroup: 'Pest Control', cat: 'Home Care', name: 'Mosquito Vaporizer Refill Twin Pack (45ml x 2)', hi: 'मच्छर अगरबत्ती/लिक्विड रिफिल', mrp: 14500, ptr: 11900, base: 'piece', order: 'box', chain: STANDARD_UNIT_CHAINS.DISCRETE_PIECE_BOX, stock: 900 },
   ];
 
+  const subgroupHindiMap: Record<string, string> = {
+    'Flour & Atta': 'आटा एवं बेसन',
+    'Wheat & Rice': 'गेहूँ एवं चावल',
+    'Pulses & Dals': 'दालें एवं चना',
+    'Essentials': 'दैनिक आवश्यकताएं',
+    'Cooking Oils': 'खाद्य तेल',
+    'Pure Ghee': 'शुद्ध घी',
+    'Chips & Crisps': 'चिप्स एवं क्रिस्प्स',
+    'Namkeen': 'नमकीन',
+    'Biscuits': 'बिस्कुट एवं कुकीज',
+    'Instant Foods': 'इंस्टेंट फूड्स',
+    'Tea & Chai': 'चाय एवं पत्ती',
+    'Coffee': 'कॉफी',
+    'Cold Drinks': 'शीतल पेय',
+    'Soaps & Shaving': 'साबुन एवं शेविंग',
+    'Hair Care': 'हेयर केयर',
+    'Dental Care': 'दंत देखभाल',
+    'Skin Care': 'त्वचा देखभाल',
+    'Laundry': 'कपड़ा धुलाई',
+    'Dishwash': 'बर्तन धुलाई',
+    'Cleaners': 'सफाई उत्पाद',
+    'Pest Control': 'कीट नियंत्रण',
+  };
+
+  const brandSubgroupCache: Record<string, any> = {};
   const tenantProducts: any[] = [];
   for (let idx = 0; idx < productSeeds.length; idx++) {
     const p = productSeeds[idx];
     const cat = categories[p.cat];
+    const brandObj = brands[p.brand];
+    const normalizedSub = p.subGroup.trim().replace(/\s+/g, ' ').toLowerCase();
+    const sgKey = `${brandObj.id}:${normalizedSub}`;
+    if (!brandSubgroupCache[sgKey]) {
+      brandSubgroupCache[sgKey] = await prisma.brandSubgroup.create({
+        data: {
+          tenant_id: tenantId,
+          brand_id: brandObj.id,
+          name: p.subGroup,
+          normalized_name: normalizedSub,
+          hindi_name: subgroupHindiMap[p.subGroup] || p.subGroup,
+        },
+      });
+    }
+    const sgObj = brandSubgroupCache[sgKey];
 
     const mp = await prisma.masterProduct.create({
       data: {
@@ -344,7 +391,8 @@ async function main() {
     const tp = await prisma.tenantProduct.create({
       data: {
         tenant_id: tenantId,
-        brand_id: brands[p.brand].id,
+        brand_id: brandObj.id,
+        subgroup_id: sgObj.id,
         sub_group: p.subGroup,
         master_product_id: mp.id,
         name: p.name,

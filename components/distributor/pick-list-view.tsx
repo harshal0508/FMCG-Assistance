@@ -291,7 +291,7 @@ export default function PickListView({
                   </div>
                 </div>
 
-                {/* Desktop Items Table */}
+                {/* Desktop Items Table (Grouped by Subgroup inside Brand) */}
                 <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-white text-slate-500 font-semibold border-b border-slate-100">
@@ -305,93 +305,108 @@ export default function PickListView({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {items.map((item) => {
-                        const isChecked = Boolean(checkedMap[item.productId]);
-                        const isExpanded = Boolean(expandedProductIds[item.productId]);
-                        const displayName =
-                          language === 'hi' && item.hindiName ? item.hindiName : item.productName;
+                      {Array.from(
+                        items.reduce((m, item) => {
+                          const sg = item.categoryName || 'General';
+                          if (!m.has(sg)) m.set(sg, []);
+                          m.get(sg)!.push(item);
+                          return m;
+                        }, new Map<string, PickListItem[]>())
+                      ).map(([sgName, sgItems]) => (
+                        <React.Fragment key={sgName}>
+                          <tr className="bg-slate-50/90 border-y border-slate-200">
+                            <td colSpan={6} className="px-4 py-1.5 text-[11px] font-extrabold text-[#17307A] uppercase tracking-wider">
+                              {sgName} ({sgItems.length})
+                            </td>
+                          </tr>
+                          {sgItems.map((item) => {
+                            const isChecked = Boolean(checkedMap[item.productId]);
+                            const isExpanded = Boolean(expandedProductIds[item.productId]);
+                            const displayName =
+                              language === 'hi' && item.hindiName ? item.hindiName : item.productName;
 
-                        return (
-                          <React.Fragment key={item.productId}>
-                            <tr
-                              className={`transition-colors ${
-                                isChecked ? 'bg-emerald-50/40 text-slate-400' : 'hover:bg-slate-50/60'
-                              }`}
-                            >
-                              <td className="p-3.5 text-center print:hidden">
-                                <button
-                                  type="button"
-                                  onClick={() => toggleCheck(item.productId)}
-                                  className={`w-6 h-6 rounded-md border flex items-center justify-center transition-all ${
-                                    isChecked
-                                      ? 'bg-emerald-600 border-emerald-600 text-white'
-                                      : 'border-slate-300 hover:border-slate-400 bg-white'
+                            return (
+                              <React.Fragment key={item.productId}>
+                                <tr
+                                  className={`transition-colors ${
+                                    isChecked ? 'bg-emerald-50/40 text-slate-400' : 'hover:bg-slate-50/60'
                                   }`}
                                 >
-                                  {isChecked && <Check className="w-4 h-4 stroke-[3]" />}
-                                </button>
-                              </td>
-                              <td className="p-3.5">
-                                <div className={`font-bold text-sm ${isChecked ? 'line-through text-slate-400' : 'text-slate-900'}`}>
-                                  {displayName}
-                                </div>
-                                <div className="text-[11px] text-slate-500">{item.categoryName}</div>
-                              </td>
-                              <td className="p-3.5 text-center font-medium text-slate-600">
-                                {item.orderUnitName}
-                              </td>
-                              <td className="p-3.5 text-right font-extrabold text-sm text-slate-900">
-                                {item.totalQuantity}
-                              </td>
-                              <td className="p-3.5 text-right font-semibold text-slate-700">
-                                {item.currentStock}
-                              </td>
-                              <td className="p-3.5 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => toggleExpand(item.productId)}
-                                  className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
-                                >
-                                  <span>{item.shopBreakdown.length} shops</span>
-                                  {isExpanded ? (
-                                    <ChevronUp className="w-3 h-3" />
-                                  ) : (
-                                    <ChevronDown className="w-3 h-3" />
-                                  )}
-                                </button>
-                              </td>
-                            </tr>
+                                  <td className="p-3.5 text-center print:hidden">
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleCheck(item.productId)}
+                                      className={`w-6 h-6 rounded-md border flex items-center justify-center transition-all ${
+                                        isChecked
+                                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                                          : 'border-slate-300 hover:border-slate-400 bg-white'
+                                      }`}
+                                    >
+                                      {isChecked && <Check className="w-4 h-4 stroke-[3]" />}
+                                    </button>
+                                  </td>
+                                  <td className="p-3.5">
+                                    <div className={`font-bold text-sm ${isChecked ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                                      {displayName}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500">{item.categoryName}</div>
+                                  </td>
+                                  <td className="p-3.5 text-center font-medium text-slate-600">
+                                    {item.orderUnitName}
+                                  </td>
+                                  <td className="p-3.5 text-right font-extrabold text-sm text-slate-900">
+                                    {item.totalQuantity}
+                                  </td>
+                                  <td className="p-3.5 text-right font-semibold text-slate-700">
+                                    {item.currentStock}
+                                  </td>
+                                  <td className="p-3.5 text-center">
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleExpand(item.productId)}
+                                      className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                                    >
+                                      <span>{item.shopBreakdown.length} shops</span>
+                                      {isExpanded ? (
+                                        <ChevronUp className="w-3 h-3" />
+                                      ) : (
+                                        <ChevronDown className="w-3 h-3" />
+                                      )}
+                                    </button>
+                                  </td>
+                                </tr>
 
-                            {/* Expanded Breakdown Drawer Row */}
-                            {isExpanded && (
-                              <tr className="bg-slate-50/80 border-y border-slate-200">
-                                <td colSpan={6} className="p-4">
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                                    {item.shopBreakdown.map((s, idx) => (
-                                      <div
-                                        key={idx}
-                                        className="p-2.5 bg-white rounded-lg border border-slate-200 text-xs flex justify-between items-center"
-                                      >
-                                        <div>
-                                          <span className="font-bold text-slate-900 block">
-                                            {s.shopName}
-                                          </span>
-                                          <span className="text-[10px] text-slate-500">
-                                            {s.areaName} • #{s.orderNumber}
-                                          </span>
-                                        </div>
-                                        <span className="font-bold text-sm text-[#17307A] bg-blue-50 px-2 py-0.5 rounded">
-                                          {s.quantity} {item.orderUnitName}
-                                        </span>
+                                {isExpanded && (
+                                  <tr className="bg-slate-50/80 border-y border-slate-200">
+                                    <td colSpan={6} className="p-4">
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                                        {item.shopBreakdown.map((s, idx) => (
+                                          <div
+                                            key={idx}
+                                            className="p-2.5 bg-white rounded-lg border border-slate-200 text-xs flex justify-between items-center"
+                                          >
+                                            <div>
+                                              <span className="font-bold text-slate-900 block">
+                                                {s.shopName}
+                                              </span>
+                                              <span className="text-[10px] text-slate-500">
+                                                {s.areaName} • #{s.orderNumber}
+                                              </span>
+                                            </div>
+                                            <span className="font-bold text-sm text-[#17307A] bg-blue-50 px-2 py-0.5 rounded">
+                                              {s.quantity} {item.orderUnitName}
+                                            </span>
+                                          </div>
+                                        ))}
                                       </div>
-                                    ))}
-                                  </div>
-                                </td>
-                              </tr>
-                            )}
-                          </React.Fragment>
-                        );
-                      })}
+                                    </td>
+                                  </tr>
+                                )}
+                              </React.Fragment>
+                            );
+                          })}
+                        </React.Fragment>
+                      ))}
                     </tbody>
                   </table>
                 </div>

@@ -22,9 +22,10 @@ export async function calculateOrderPricing(
   tenantId: string,
   shopId: string,
   items: PureOrderItemInput[],
-  options: { checkStock?: boolean; checkCutoff?: boolean; referenceDate?: Date } = {
+  options: { checkStock?: boolean; checkCutoff?: boolean; enforceVisibility?: boolean; referenceDate?: Date } = {
     checkStock: true,
     checkCutoff: true,
+    enforceVisibility: false,
   }
 ): Promise<PurePricingResult> {
   // 1. Fetch Tenant settings
@@ -130,6 +131,7 @@ export async function calculateOrderPricing(
       ratePaise: prod.rate_paise,
       stockQty: prod.stock_qty,
       inStockFlag: prod.in_stock_flag,
+      visibleToRetailers: prod.visible_to_retailers,
       dailyMaxBaseUnits: prod.daily_max_limit,
       baseUnit: prod.base_unit || prod.master_product?.base_unit || 'unit',
       gstRatePercent: 0,
