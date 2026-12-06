@@ -9,6 +9,11 @@ const nextConfig = {
   experimental: {
     optimizePackageImports: ['lucide-react', 'date-fns'],
     serverComponentsExternalPackages: ['pdfjs-dist', 'exceljs'],
+    outputFileTracingIncludes: {
+      '/api/distributor/supplier-invoices/**': [
+        './node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
+      ],
+    },
   },
 };
 

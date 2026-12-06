@@ -136,9 +136,20 @@ export async function extractPdfPagesFromBuffer(
   buffer: Buffer | Uint8Array,
   yTolerance = 3.5
 ): Promise<PdfPageTokens[]> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-
   if (!workerInitialized) {
+    // Preload the PDF.js worker module onto globalThis.pdfjsWorker so both Next.js NFT
+    // (Vercel serverless functions) traces it and pdf.mjs never relies on a runtime
+    // /*webpackIgnore: true*/ import(workerSrc) path lookup inside /var/task.
+    if (!(globalThis as any).pdfjsWorker?.WorkerMessageHandler) {
+      // @ts-expect-error pdfjs-dist does not ship .d.mts types for pdf.worker.mjs
+      const workerMod = await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
+      (globalThis as any).pdfjsWorker = workerMod;
+    }
+    workerInitialized = true;
+  }
+
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  if (!(globalThis as any).pdfjsWorker?.WorkerMessageHandler) {
     const workerAbsPath = path.join(
       process.cwd(),
       'node_modules',
@@ -148,7 +159,6 @@ export async function extractPdfPagesFromBuffer(
       'pdf.worker.mjs'
     );
     pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(workerAbsPath).href;
-    workerInitialized = true;
   }
 
   const uint8 = Buffer.isBuffer(buffer)
