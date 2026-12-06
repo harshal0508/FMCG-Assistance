@@ -2756,4 +2756,97 @@ describe('Part 2: Supplier Invoice Table-Only Parser (Unit & Synthetic PDF/XLSX/
     expect(parsed.lines[0].mrpPaise).toBe(500);
     expect(parsed.printedTableTotalPaise).toBe(75600);
   });
+
+  it('continues across headerless continuation pages when Page 2 begins on a decimal values row and repeatHeaderOnEveryPage is true', () => {
+    const p1Tokens = [
+      { str: 'Sr No', x: 14, y: 700, width: 20, height: 7 },
+      { str: 'Description', x: 60, y: 700, width: 60, height: 7 },
+      { str: 'HSN', x: 170, y: 700, width: 20, height: 7 },
+      { str: 'Qty', x: 210, y: 700, width: 16, height: 7 },
+      { str: 'UOM', x: 245, y: 700, width: 20, height: 7 },
+      { str: 'Unit Price', x: 285, y: 700, width: 35, height: 7 },
+      { str: 'Tax %', x: 330, y: 700, width: 24, height: 7 },
+      { str: 'Net Value', x: 375, y: 700, width: 38, height: 7 },
+      { str: 'CGST', x: 425, y: 700, width: 24, height: 7 },
+      { str: 'SGST', x: 470, y: 700, width: 24, height: 7 },
+      { str: 'Total', x: 540, y: 700, width: 24, height: 7 },
+
+      { str: '1', x: 16, y: 660, width: 6, height: 7 },
+      { str: 'SYN AURORA CHIPS 60PKT RS5', x: 60, y: 660, width: 100, height: 7 },
+      { str: '21069099', x: 170, y: 660, width: 30, height: 7 },
+      { str: '2', x: 212, y: 660, width: 8, height: 7 },
+      { str: 'BOX', x: 245, y: 660, width: 18, height: 7 },
+      { str: '240.00', x: 285, y: 660, width: 26, height: 7 },
+      { str: '2.5/2.5', x: 330, y: 660, width: 26, height: 7 },
+      { str: '480.00', x: 375, y: 660, width: 26, height: 7 },
+      { str: '12.00', x: 425, y: 660, width: 22, height: 7 },
+      { str: '12.00', x: 470, y: 660, width: 22, height: 7 },
+      { str: '504.00', x: 540, y: 660, width: 26, height: 7 },
+    ];
+
+    // Page 2 has NO header band and begins with split item #2 (desc line, then >=4 decimal value tokens) + item #3
+    const p2Tokens = [
+      { str: '2', x: 16, y: 740, width: 6, height: 7 },
+      { str: 'SYN ORION PUFFS MASALA', x: 60, y: 740, width: 100, height: 7 },
+      { str: '21069099', x: 170, y: 730, width: 30, height: 7 },
+      { str: '1', x: 212, y: 730, width: 8, height: 7 },
+      { str: 'BOX', x: 245, y: 730, width: 18, height: 7 },
+      { str: '240.00', x: 285, y: 730, width: 26, height: 7 },
+      { str: '2.5/2.5', x: 330, y: 730, width: 26, height: 7 },
+      { str: '240.00', x: 375, y: 730, width: 26, height: 7 },
+      { str: '6.00', x: 425, y: 730, width: 22, height: 7 },
+      { str: '6.00', x: 470, y: 730, width: 22, height: 7 },
+      { str: '252.00', x: 540, y: 730, width: 26, height: 7 },
+      { str: '60 PKT RS5', x: 60, y: 720, width: 60, height: 7 },
+
+      { str: '3', x: 16, y: 690, width: 6, height: 7 },
+      { str: 'SYN ZENITH RINGS 48PKT RS10', x: 60, y: 690, width: 100, height: 7 },
+      { str: '21069099', x: 170, y: 690, width: 30, height: 7 },
+      { str: '3', x: 212, y: 690, width: 8, height: 7 },
+      { str: 'BOX', x: 245, y: 690, width: 18, height: 7 },
+      { str: '240.00', x: 285, y: 690, width: 26, height: 7 },
+      { str: '2.5/2.5', x: 330, y: 690, width: 26, height: 7 },
+      { str: '720.00', x: 375, y: 690, width: 26, height: 7 },
+      { str: '18.00', x: 425, y: 690, width: 22, height: 7 },
+      { str: '18.00', x: 470, y: 690, width: 22, height: 7 },
+      { str: '756.00', x: 540, y: 690, width: 26, height: 7 },
+    ];
+
+    // Page 3 has item #4 and the printed Total row
+    const p3Tokens = [
+      { str: '4', x: 16, y: 740, width: 6, height: 7 },
+      { str: 'SYN KIRAN CRISP 60PKT RS5', x: 60, y: 740, width: 100, height: 7 },
+      { str: '21069099', x: 170, y: 740, width: 30, height: 7 },
+      { str: '4', x: 212, y: 740, width: 8, height: 7 },
+      { str: 'BOX', x: 245, y: 740, width: 18, height: 7 },
+      { str: '240.00', x: 285, y: 740, width: 26, height: 7 },
+      { str: '2.5/2.5', x: 330, y: 740, width: 26, height: 7 },
+      { str: '960.00', x: 375, y: 740, width: 26, height: 7 },
+      { str: '24.00', x: 425, y: 740, width: 22, height: 7 },
+      { str: '24.00', x: 470, y: 740, width: 22, height: 7 },
+      { str: '1008.00', x: 540, y: 740, width: 26, height: 7 },
+
+      { str: 'Total', x: 60, y: 700, width: 24, height: 7 },
+      { str: '10', x: 212, y: 700, width: 10, height: 7 },
+      { str: '2520.00', x: 540, y: 700, width: 30, height: 7 },
+    ];
+
+    const parsed = detectAndParsePdfTablePages(
+      [
+        { pageNumber: 1, tokens: p1Tokens, rows: [] },
+        { pageNumber: 2, tokens: p2Tokens, rows: [] },
+        { pageNumber: 3, tokens: p3Tokens, rows: [] },
+      ],
+      {
+        templateOverride: 'LAYOUT_B_EMBEDDED',
+        pageRules: { repeatHeaderOnEveryPage: true },
+      }
+    );
+
+    expect(parsed.lines.map((l) => l.serialNo)).toEqual([1, 2, 3, 4]);
+    expect(parsed.lines[1].packetsPerUnit).toBe(60);
+    expect(parsed.lines[1].mrpPaise).toBe(500);
+    expect(parsed.printedTableTotalPaise).toBe(252000);
+    expect(parsed.printedTotalQuantity).toBe(10);
+  });
 });

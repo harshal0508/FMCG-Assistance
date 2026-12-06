@@ -680,7 +680,12 @@ export default function InwardImportWizard({
   };
 
   const blockingChecks = useMemo(
-    () => (reviewData?.checks?.items || []).filter((c) => c.blocking),
+    () => (reviewData?.checks?.items || []).filter((c) => c.blocking && c.code !== 'BRAND_NEEDS_REVIEW'),
+    [reviewData]
+  );
+
+  const visibleCheckItems = useMemo(
+    () => (reviewData?.checks?.items || []).filter((c) => c.code !== 'BRAND_NEEDS_REVIEW'),
     [reviewData]
   );
 
@@ -720,17 +725,27 @@ export default function InwardImportWizard({
           : `${unconfirmedCartons.length} carton row(s) with 1 unit/carton require confirmation`
       );
     }
-    const newMissingBrandOrSg = reviewData.lines.filter(
+    const missingBrandRows = reviewData.lines.filter(
+      (l) => l.lineStatus !== 'SKIPPED' && !l.brandId
+    );
+    if (missingBrandRows.length > 0) {
+      reasons.push(
+        isHi
+          ? `${missingBrandRows.length} पंक्तियों में ब्रांड चुनना आवश्यक`
+          : `${missingBrandRows.length} row(s) require a Brand before commit`
+      );
+    }
+    const newMissingSg = reviewData.lines.filter(
       (l) =>
         l.lineStatus !== 'SKIPPED' &&
         !l.matchedProductId &&
-        (!l.brandId || !(l.subgroupId || (l.subGroup && l.subGroup.trim())))
+        !(l.subgroupId || (l.subGroup && l.subGroup.trim()))
     );
-    if (newMissingBrandOrSg.length > 0) {
+    if (newMissingSg.length > 0) {
       reasons.push(
         isHi
-          ? `${newMissingBrandOrSg.length} नए आइटम में ब्रांड और उत्पाद समूह चुनना आवश्यक`
-          : `${newMissingBrandOrSg.length} new item row(s) require both Brand and Subgroup`
+          ? `${newMissingSg.length} नए आइटम में उत्पाद समूह चुनना आवश्यक`
+          : `${newMissingSg.length} new item row(s) require Subgroup`
       );
     }
     return Array.from(new Set(reasons));
@@ -1070,14 +1085,14 @@ export default function InwardImportWizard({
         )}
 
         {/* Pre-commit Checks Panel */}
-        {reviewData.checks.items.length > 0 && (
+        {visibleCheckItems.length > 0 && (
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5 shadow-sm">
             <div className="text-sm font-bold text-[#17307A] flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-[#F58220]" />
               {isHi ? 'आवक बिल सत्यापन जांच' : 'Pre-Commit Checks'}
             </div>
             <div className="space-y-2">
-              {reviewData.checks.items.map((chk, idx) => (
+              {visibleCheckItems.map((chk, idx) => (
                 <div
                   key={`${chk.code}-${idx}`}
                   className={`p-3 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${

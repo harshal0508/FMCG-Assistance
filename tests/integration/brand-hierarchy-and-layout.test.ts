@@ -1955,8 +1955,8 @@ describe('Parts A-D: Brand Hierarchy, Subgroups, Layout Versions, Wrong-Layout &
     );
     expect(parseRes.status).toBe(200);
     const parsed = await parseRes.json();
-    expect(parsed.checks.hasBlockingErrors).toBe(true);
-    expect(parsed.checks.items.some((c: any) => c.code === 'BRAND_NEEDS_REVIEW' && c.blocking)).toBe(true);
+    // No noisy per-row BRAND_NEEDS_REVIEW items in Pre-Commit Checks panel
+    expect(parsed.checks.items.some((c: any) => c.code === 'BRAND_NEEDS_REVIEW')).toBe(false);
 
     const lines = await prisma.supplierInvoiceLine.findMany({
       where: { invoice_id: parsed.invoiceId },
@@ -1973,21 +1973,12 @@ describe('Parts A-D: Brand Hierarchy, Subgroups, Layout Versions, Wrong-Layout &
     expect(lines[2].brand_id).toBeNull();
     expect(JSON.parse(lines[2].flags_json)).toContain('BRAND_NEEDS_REVIEW');
 
-    // Commit MUST be blocked while BRAND_NEEDS_REVIEW lines lack brand (both by blocking check and line guard)
+    // Commit MUST be blocked directly until every non-skipped line has a brand assigned
     await expect(
       commitSupplierInvoiceAtomic({
         tenantId,
         invoiceId: parsed.invoiceId,
         actorUserId: ownerUserId,
-      })
-    ).rejects.toThrow(/blocking check error/i);
-
-    await expect(
-      commitSupplierInvoiceAtomic({
-        tenantId,
-        invoiceId: parsed.invoiceId,
-        actorUserId: ownerUserId,
-        acknowledgedErrorCodes: ['BRAND_NEEDS_REVIEW', 'SUBGROUP_NEEDS_REVIEW'],
       })
     ).rejects.toThrow(/brand/i);
 

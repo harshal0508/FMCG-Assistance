@@ -124,7 +124,11 @@ export async function commitSupplierInvoiceAtomic(params: {
     }
 
     const unackedErrors = (checks.items || []).filter(
-      (c) => c.blocking && !c.acknowledged && !acknowledgedErrorCodes.includes(c.code)
+      (c) =>
+        c.blocking &&
+        c.code !== 'BRAND_NEEDS_REVIEW' &&
+        !c.acknowledged &&
+        !acknowledgedErrorCodes.includes(c.code)
     );
     if (unackedErrors.length > 0) {
       throw new InvoiceCommitError(

@@ -351,15 +351,6 @@ export async function matchLinesAndRunChecks(params: {
       if (!lineFlags.includes('BRAND_NEEDS_REVIEW')) {
         lineFlags.push('BRAND_NEEDS_REVIEW');
       }
-      checkItems.push({
-        code: 'BRAND_NEEDS_REVIEW',
-        severity: 'ERROR',
-        blocking: true,
-        lineSerialNo: raw.serialNo,
-        messageEn: `Row #${raw.serialNo}: No matching prefix rule resolved a brand. Assign a brand before committing.`,
-        messageHi: `पंक्ति #${raw.serialNo}: किसी उपसर्ग नियम से ब्रांड नहीं मिला। कमिट करने से पहले ब्रांड चुनें।`,
-        acknowledged: false,
-      });
     }
 
     // 4. C5 Fallback: Recover saved packetsPerUnit / MRP from matched product if pack format changed

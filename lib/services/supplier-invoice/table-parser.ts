@@ -1681,8 +1681,10 @@ function locateHeaderBandOnPage(
   pageIndex: number,
   pageNumber: number,
   savedVersions: SupplierLayoutVersionCandidate[] = [],
-  preferredTemplate: TemplateKey = 'LAYOUT_A_EXPLICIT'
+  preferredTemplate: TemplateKey = 'LAYOUT_A_EXPLICIT',
+  bandOptions: { allowRenamedFallback?: boolean } = {}
 ): CandidateHeaderBandMatch | null {
+  const allowRenamedFallback = bandOptions.allowRenamedFallback !== false;
   const seenBands = new Set<string>();
   const orderedVersions = [...savedVersions].sort((a, b) => b.versionNumber - a.versionNumber);
   let bestKnown: CandidateHeaderBandMatch | null = null;
@@ -1766,7 +1768,17 @@ function locateHeaderBandOnPage(
     }
 
     // Also inspect potential heavily renamed table headers followed directly by numeric item rows
-    if (!bestKnown && rows[i].tokens.length >= 4 && !/^\d{1,4}$/.test(rows[i].tokens[0]?.str?.trim() || '')) {
+    // (only when locating the primary header; never after valid item activeSlots are already established,
+    // and never on a data row containing monetary decimal figures).
+    const numericTokCount = rows[i].tokens.filter((t) => /^\d+(?:\.\d+)?%?$/.test(t.str.trim())).length;
+    if (
+      allowRenamedFallback &&
+      !bestKnown &&
+      rows[i].tokens.length >= 4 &&
+      !/^\d{1,4}$/.test(rows[i].tokens[0]?.str?.trim() || '') &&
+      !/\b\d+\.\d{2}\b/.test(rowText) &&
+      numericTokCount * 2 < rows[i].tokens.length
+    ) {
       const nextRows = rows.slice(i + 1, i + 5);
       const hasNumericItemRowBelow = nextRows.some((nr) => {
         const firstTok = nr.tokens[0]?.str?.trim() || '';
@@ -2332,7 +2344,8 @@ export function parsePdfTablePages(
       pIdx,
       page.pageNumber,
       [],
-      templateKey
+      templateKey,
+      { allowRenamedFallback: activeSlots === null }
     );
 
     let bodyStartIdx = 0;
@@ -2340,9 +2353,6 @@ export function parsePdfTablePages(
     let hitsSecondaryNonItemBandOnThisPage = false;
 
     if (!pageBand) {
-      if (rules.repeatHeaderOnEveryPage) {
-        continue;
-      }
       if (!activeSlots || (!activeCopy && !afterTotalWaitForNextCopyOrSummary)) {
         continue;
       }
